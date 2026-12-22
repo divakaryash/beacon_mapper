@@ -3,7 +3,7 @@
   "distanceMeters": 3,
   "distanceApproximate": true,
   "txPowerSource": "User-provided settings; IW40 txPower fields are empty in CSVs",
-  "method": "Sample-count-weighted isotonic regression of per-log median RSSI, linearly interpolated between tested powers; no extrapolation",
+  "method": "Sample-count-weighted least-squares linear fit of per-log median RSSI against TX power; interpolated within tested powers only; no extrapolation",
   "samples": 100,
   "pathLossExponentMeasured": false,
   "readings": [
@@ -14,7 +14,7 @@
       "min": -78.0,
       "max": -69.0,
       "source": "ble_scan_data_1797922661179.csv",
-      "fittedRssi": -71.75
+      "fittedRssi": -71.41696472518457
     },
     {
       "txPower": -11,
@@ -23,7 +23,7 @@
       "min": -77.0,
       "max": -69.0,
       "source": "ble_scan_data_1797922500509.csv",
-      "fittedRssi": -71.75
+      "fittedRssi": -68.58776045939294
     },
     {
       "txPower": -8,
@@ -32,7 +32,7 @@
       "min": -67.0,
       "max": -61.0,
       "source": "ble_scan_data_1797921810870.csv",
-      "fittedRssi": -63.53846153846154
+      "fittedRssi": -65.75855619360131
     },
     {
       "txPower": -5,
@@ -41,7 +41,7 @@
       "min": -71.0,
       "max": -61.0,
       "source": "ble_scan_data_1797922924796.csv",
-      "fittedRssi": -63.53846153846154
+      "fittedRssi": -62.92935192780968
     },
     {
       "txPower": -2,
@@ -50,7 +50,7 @@
       "min": -65.0,
       "max": -57.0,
       "source": "ble_scan_data_1797923112125.csv",
-      "fittedRssi": -61.0
+      "fittedRssi": -60.100147662018045
     },
     {
       "txPower": 2,
@@ -59,7 +59,7 @@
       "min": -63.0,
       "max": -53.0,
       "source": "ble_scan_data_1797923241359.csv",
-      "fittedRssi": -54.0
+      "fittedRssi": -56.3278753076292
     },
     {
       "txPower": 4,
@@ -68,7 +68,7 @@
       "min": -59.0,
       "max": -51.0,
       "source": "ble_scan_data_1797923860183.csv",
-      "fittedRssi": -54.0
+      "fittedRssi": -54.441739130434776
     },
     {
       "txPower": 8,
@@ -77,7 +77,11 @@
       "min": -57.0,
       "max": -49.0,
       "source": "ble_scan_data_1797924014839.csv",
-      "fittedRssi": -52.0
+      "fittedRssi": -50.66946677604594
     }
-  ]
+  ],
+  "fit": {
+    "slopeDbPerDb": 0.9430680885972108,
+    "interceptDbm": -58.21401148482362
+  }
 }

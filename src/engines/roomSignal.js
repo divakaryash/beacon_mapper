@@ -1,7 +1,7 @@
 import {objectPoints, boundsOf, rotatedPoint, polygonArea} from './geometry.js';
 import {pointInPolygon, selfIntersects, segmentProjection} from './floorGeometry.js';
 export const IW40_SETTINGS = {enabled:false, referenceRssi:-62, referenceDistance:3, referenceTxPower:-8, txPower:-8, interval:800, exponent:3, margin:0, threshold:-80, wallClearance:1.5, useMeasuredCalibration:true, autoTxPower:true};
-// Weighted monotonic fit of per-log medians; all measurements were approximately 3 m away.
+// Weighted linear fit of per-log medians; all measurements were approximately 3 m away.
 export const IW40_CALIBRATION = [
   {
     "txPower": -14,
@@ -10,7 +10,7 @@ export const IW40_CALIBRATION = [
     "min": -78.0,
     "max": -69.0,
     "source": "ble_scan_data_1797922661179.csv",
-    "fittedRssi": -71.75
+    "fittedRssi": -71.41696472518457
   },
   {
     "txPower": -11,
@@ -19,7 +19,7 @@ export const IW40_CALIBRATION = [
     "min": -77.0,
     "max": -69.0,
     "source": "ble_scan_data_1797922500509.csv",
-    "fittedRssi": -71.75
+    "fittedRssi": -68.58776045939294
   },
   {
     "txPower": -8,
@@ -28,7 +28,7 @@ export const IW40_CALIBRATION = [
     "min": -67.0,
     "max": -61.0,
     "source": "ble_scan_data_1797921810870.csv",
-    "fittedRssi": -63.53846153846154
+    "fittedRssi": -65.75855619360131
   },
   {
     "txPower": -5,
@@ -37,7 +37,7 @@ export const IW40_CALIBRATION = [
     "min": -71.0,
     "max": -61.0,
     "source": "ble_scan_data_1797922924796.csv",
-    "fittedRssi": -63.53846153846154
+    "fittedRssi": -62.92935192780968
   },
   {
     "txPower": -2,
@@ -46,7 +46,7 @@ export const IW40_CALIBRATION = [
     "min": -65.0,
     "max": -57.0,
     "source": "ble_scan_data_1797923112125.csv",
-    "fittedRssi": -61.0
+    "fittedRssi": -60.100147662018045
   },
   {
     "txPower": 2,
@@ -55,7 +55,7 @@ export const IW40_CALIBRATION = [
     "min": -63.0,
     "max": -53.0,
     "source": "ble_scan_data_1797923241359.csv",
-    "fittedRssi": -54.0
+    "fittedRssi": -56.3278753076292
   },
   {
     "txPower": 4,
@@ -64,7 +64,7 @@ export const IW40_CALIBRATION = [
     "min": -59.0,
     "max": -51.0,
     "source": "ble_scan_data_1797923860183.csv",
-    "fittedRssi": -54.0
+    "fittedRssi": -54.441739130434776
   },
   {
     "txPower": 8,
@@ -73,7 +73,7 @@ export const IW40_CALIBRATION = [
     "min": -57.0,
     "max": -49.0,
     "source": "ble_scan_data_1797924014839.csv",
-    "fittedRssi": -52.0
+    "fittedRssi": -50.66946677604594
   }
 ];
 export const IW40_TX_POWERS = IW40_CALIBRATION.map(row=>row.txPower).reverse();
@@ -100,12 +100,11 @@ export const SIGNAL_RAINBOW_STOPS = [
   {offset:1,color:'#ef4444',opacity:0}
 ];
 export function signalRooms(project) {
-  const roomTypes = new Set(['store','outlet','room','classroom','class room','lecture hall','lecture room','office','ward']);
   return project.objects.filter(o => {
-    if(o.type==='room'||o.type==='polygon') return true;
-    if(!o.points || !['nonWalkableArea','walkableArea'].includes(o.type)) return false;
-    const type=String(o.metadata?.sourceType||o.category||'').trim().toLowerCase();
-    return roomTypes.has(type) || (type==='non walkable' && /\b(class\s*room|lecture\s*(hall|room))\b/i.test(o.name||''));
+    if(!['room','polygon','rectangle','nonWalkableArea','walkableArea','restrictedArea'].includes(o.type)) return false;
+    if(/kitchen|dishwash|washroom|restroom|bathroom|toilet/i.test([o.name,o.category,o.metadata?.sourceType].join(' ').replace(/[\s_-]+/g,''))) return false;
+    const type=String(o.metadata?.sourceType ?? (o.type==='room' ? o.type : o.category ?? o.type)).replace(/[\s_-]/g,'').toLowerCase();
+    return ['room','classroom','lectureroom'].includes(type);
   });
 }
 export function planRoomSignal(project) {

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {IW40_SETTINGS,IW40_CALIBRATION,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
+import {IW40_SETTINGS,IW40_CALIBRATION,signalRooms,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
 import {pointInPolygon} from './floorGeometry.js';
 const project={widthMeters:30,drawingWidthPixels:30,graph:{nodes:[]},objects:[{id:'class-a',name:'Class A',type:'room',x:0,y:0,width:20,height:10}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,useMeasuredCalibration:false,autoTxPower:false,threshold:-74}};
 test('IW40 calibration and TX adjustment',()=>{
@@ -101,22 +101,24 @@ test('irregular rooms with holes have no removable beacon and retain sampled cov
     assert.ok(targets.some(p=>room.beacons.every((b,j)=>j===i||Math.hypot(p.x-b.x,p.y-b.y)>result.radius+1e-7)),`beacon ${i} must supply unique coverage`);
   }
 });
-test('eight-log IW40 calibration smooths reversed medians and interpolates measured powers',()=>{
+test('eight-log IW40 power calibration fits the observations without flattening power changes',()=>{
   assert.equal(IW40_CALIBRATION.reduce((n,row)=>n+row.samples,0),100);
-  assert.equal(measuredRssi(-14),-71.75);
-  assert.equal(measuredRssi(-11),-71.75);
-  assert.ok(Math.abs(measuredRssi(-8)-(-62*9-64*30)/39)<1e-9);
-  assert.equal(measuredRssi(0),-57.5);
-  assert.equal(measuredRssi(8),-52);
-  for(let tx=-14;tx<8;tx+=.5) assert.ok(measuredRssi(tx)<=measuredRssi(tx+.5));
+  assert.ok(Math.abs(measuredRssi(-14)-(-71.41696472518457))<1e-8);
+  assert.ok(Math.abs(measuredRssi(-11)-(-68.58776045939294))<1e-8);
+  assert.ok(measuredRssi(-11)>measuredRssi(-14));
+  assert.ok(measuredRssi(-5)>measuredRssi(-8));
+  assert.ok(measuredRssi(4)>measuredRssi(2));
+  assert.ok(Math.abs(IW40_CALIBRATION.reduce((sum,row)=>sum+row.samples*(row.median-row.fittedRssi),0))<1e-8);
+  assert.ok(Math.abs(IW40_CALIBRATION.reduce((sum,row)=>sum+row.samples*row.txPower*(row.median-row.fittedRssi),0))<1e-8);
+  for(let tx=-14;tx<8;tx+=.5) assert.ok(measuredRssi(tx)<measuredRssi(tx+.5));
   assert.throws(()=>measuredRssi(9),/−14 to \+8/);
   assert.throws(()=>measuredRssi(NaN),/−14 to \+8/);
 });
 test('measured calibration drives both signal and radius without fitting distance decay',()=>{
   const settings={...IW40_SETTINGS,enabled:true,txPower:2,autoTxPower:false};
-  assert.equal(signalAt(3,settings),-54);
-  assert.ok(Math.abs(signalAt(6,settings)-(-54-30*Math.log10(2)))<1e-9);
-  assert.equal(signalAt(3,{...settings,referenceRssi:-99,referenceDistance:10,referenceTxPower:-14}),-54);
+  assert.equal(signalAt(3,settings),measuredRssi(2));
+  assert.ok(Math.abs(signalAt(6,settings)-(measuredRssi(2)-30*Math.log10(2)))<1e-9);
+  assert.equal(signalAt(3,{...settings,referenceRssi:-99,referenceDistance:10,referenceTxPower:-14}),measuredRssi(2));
   const plan=planRoomSignal({...project,roomSignalSettings:settings});
   assert.ok(Math.abs(signalAt(plan.radius,settings)-(settings.threshold+settings.margin))<1e-9);
   const low=planRoomSignal({...project,roomSignalSettings:{...settings,txPower:-14}});
@@ -129,11 +131,11 @@ test('only supported hardware TX levels are accepted for planned and manual refe
   assert.throws(()=>planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,referenceTxPower:-12}}),/supported TX power/);
 });
 test('automatic planning chooses individual supported powers and covers an asymmetric classroom',()=>{
-  const automatic={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true},objects:[{id:'asymmetric',name:'LR007',type:'polygon',points:[{x:0,y:0},{x:30,y:0},{x:30,y:10},{x:12,y:10},{x:12,y:22},{x:0,y:22}]}]};
+  const automatic={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true},objects:[{id:'asymmetric',name:'LR007',type:'room',points:[{x:0,y:0},{x:30,y:0},{x:30,y:10},{x:12,y:10},{x:12,y:22},{x:0,y:22}]}]};
   const plan=planRoomSignal(automatic),room=plan.rooms[0];
   assert.equal(plan.autoTxPower,true);
   assert.equal(room.uncovered,0);
-  assert.equal(room.beacons.length,4);
+  assert.equal(room.beacons.length,3);
   assert.ok(new Set(room.beacons.map(b=>b.txPower)).size>1);
   const targets=[...room.cells,...room.polygon,...room.polygon.holes.flat()];
   for(const beacon of room.beacons){
@@ -304,4 +306,59 @@ test('generate heatmap preserves existing non-empty beacon edits and reports inv
   assert.equal(generated.plan.rooms[0].beacons[0].interval,1200);
   assert.throws(()=>generateRoomHeatmap({...p,objects:[{...p.objects[0],width:2}]}),/No classroom beacons/);
   assert.throws(()=>generateRoomHeatmap({...p,objects:[]}),/Load floor annotations/);
+});
+
+test('editing TX from -14 to -11 changes beacon radius and RSSI, and every supported power has a distinct radius',()=>{
+  let p={...project,objects:[{...project.objects[0],width:5,height:5}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  let room=planRoomSignal(p).rooms[0];
+  let previousRadius=0;
+  for(const profile of IW40_CALIBRATION){
+    p=configureRoomBeacon(p,room,0,{txPower:profile.txPower,interval:800});
+    room=planRoomSignal(p).rooms[0];
+    assert.equal(room.beacons.length,1);
+    assert.ok(room.beacons[0].radius>previousRadius);
+    assert.equal(room.beacons[0].txPower,profile.txPower);
+    previousRadius=room.beacons[0].radius;
+  }
+  p=configureRoomBeacon(p,room,0,{txPower:-14,interval:800});
+  const low=planRoomSignal(p).rooms[0];
+  p=configureRoomBeacon(p,low,0,{txPower:-11,interval:800});
+  const high=planRoomSignal(p).rooms[0];
+  assert.equal(high.beacons[0].id,low.beacons[0].id);
+  assert.equal(high.beacons[0].x,low.beacons[0].x);
+  assert.equal(high.beacons[0].y,low.beacons[0].y);
+  assert.ok(high.beacons[0].radius/low.beacons[0].radius>1.2);
+  assert.ok(high.beacons[0].radius/low.beacons[0].radius<1.3);
+  assert.ok(high.beacons[0].outsideRssi>low.beacons[0].outsideRssi);
+});
+
+test('heatmap uses source room types and excludes kitchens, washrooms and generic polygons',()=>{
+  const points=[{x:0,y:0},{x:10,y:0},{x:10,y:10},{x:0,y:10}];
+  const object=(id,sourceType,type='nonWalkableArea')=>({id,name:id,type,points,metadata:{sourceType}});
+  const objects=[
+    object('Class 1','Room'),object('Class 2','Classroom'),object('Class 3','Lecture Room'),
+    object('Kitchen Area','Kitchen','room'),object('Dish Wash Area','Store','room'),
+    object('Washroom','Washroom','room'),object('Male washroom','Male Washroom'),
+    object('Classroom named incorrectly','Non Walkable'),object('Shop','Outlet','room'),
+    object('Office','Office'),object('Ward','Ward'),object('Room point','Room','poi'),
+    {id:'generic',type:'polygon',name:'Classroom',points}
+  ];
+  assert.deepEqual(signalRooms({...project,objects}).map(o=>o.id),['Class 1','Class 2','Class 3']);
+  assert.equal(signalRooms({...project,objects:[{...project.objects[0],name:'Drawn room'}]}).length,1);
+});
+test('API Room labels cannot make kitchens and dish-wash areas eligible classrooms',async()=>{
+  const {createManualAnnotationProject}=await import('../models/floorPlanOverlay.js');
+  const feature=(id,type,x)=>({type:'Feature',id,properties:{type,name:id,floor:0},geometry:{type:'Polygon',coordinates:[[[x,0],[x+.0001,0],[x+.0001,.0001],[x,.0001],[x,0]]]}});
+  const imported=createManualAnnotationProject({},{features:[feature('Class 101','Room',0),feature('Kitchen Area','Room',.0002),feature('Dish Wash Area','Room',.0004),feature('Washroom','Room',.0006)]},'0');
+  const plan=planRoomSignal({...imported,roomSignalSettings:{...IW40_SETTINGS,enabled:true}});
+  assert.deepEqual(plan.rooms.map(r=>r.name),['Class 101']);
+});
+
+test('room-type service areas are excluded by name regardless of case or separators',()=>{
+  const names=['Kitchen Area','DISH WASH AREA','Dish Washing Area','dish-wash area','Dish_Wash_Area','KitchenArea','Wash Room','Male Washroom','Restroom','Bathroom','Toilet'];
+  const objects=names.map((name,i)=>({...project.objects[0],id:`service-${i}`,name,metadata:{sourceType:'Room'}}));
+  objects.push({...project.objects[0],id:'class',name:'LR012',metadata:{sourceType:'Room'}});
+  assert.deepEqual(signalRooms({...project,objects}).map(o=>o.id),['class']);
+  const p={...project,objects,roomSignalSettings:{...IW40_SETTINGS,enabled:true},roomSignalOverrides:{'service-0':{beacons:[{x:5,y:5,txPower:-8,interval:800}],deleted:false}}};
+  assert.deepEqual(generateRoomHeatmap(p).plan.rooms.map(r=>r.id),['class']);
 });
