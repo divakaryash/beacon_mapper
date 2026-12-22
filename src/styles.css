@@ -335,3 +335,7 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
 .beacon-layout-toggle input:checked + .beacon-layout-switch { background: #0891b2; }
 .beacon-layout-toggle input:checked + .beacon-layout-switch::after { transform: translateX(14px); }
 .beacon-layout-toggle input:focus-visible + .beacon-layout-switch { outline: 2px solid #0891b2; outline-offset: 3px; }
+
+.room-signal-legend { position:absolute; right:12px; bottom:108px; z-index:2; width:180px; padding:8px 10px; background:rgb(255 255 255 / 94%); border-radius:5px; font-size:10px; color:#334155; pointer-events:none; }
+.room-signal-colors { height:10px; margin:5px 0; border-radius:3px; }
+.room-signal-scale { display:flex; justify-content:space-between; }

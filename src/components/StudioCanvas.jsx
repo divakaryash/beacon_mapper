@@ -1,3 +1,4 @@
+import {ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
 import RoomSignalOverlay from "./RoomSignalOverlay.jsx";
 import CoverageSummary from "./CoverageSummary.jsx";
 import {
@@ -496,6 +497,12 @@ const popupHeight = popupLines.length * 16 + 12;
       </div>}
 
       {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
+{/* 
+      {project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor beacon signal, sampled at each 1 m cell centre; wall attenuation is not modelled.">
+        <span>1 × 1 m · estimated RSSI</span>
+        <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}/>
+        <div className="room-signal-scale"><span>≥ −45 dBm</span><span>≤ −100 dBm</span></div>
+      </div>} */}
 
       <div className="map-controls">
         <button type="button" onClick={toggleFullscreen}>

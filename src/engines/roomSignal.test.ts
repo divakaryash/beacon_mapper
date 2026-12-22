@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {IW40_SETTINGS,IW40_CALIBRATION,signalRooms,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
+import {IW40_SETTINGS,IW40_CALIBRATION,roomSignalGrid,roomSignalColor,signalRooms,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
 import {pointInPolygon} from './floorGeometry.js';
 const project={widthMeters:30,drawingWidthPixels:30,graph:{nodes:[]},objects:[{id:'class-a',name:'Class A',type:'room',x:0,y:0,width:20,height:10}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,useMeasuredCalibration:false,autoTxPower:false,threshold:-74}};
 test('IW40 calibration and TX adjustment',()=>{
@@ -361,4 +361,44 @@ test('room-type service areas are excluded by name regardless of case or separat
   assert.deepEqual(signalRooms({...project,objects}).map(o=>o.id),['class']);
   const p={...project,objects,roomSignalSettings:{...IW40_SETTINGS,enabled:true},roomSignalOverrides:{'service-0':{beacons:[{x:5,y:5,txPower:-8,interval:800}],deleted:false}}};
   assert.deepEqual(generateRoomHeatmap(p).plan.rooms.map(r=>r.id),['class']);
+});
+
+test('1 m heatmap grid combines overlapping room tiles once using strongest same-floor RSSI',()=>{
+  const polygon=(x,y,width,height)=>[{x,y},{x:x+width,y},{x:x+width,y:y+height},{x,y:y+height}];
+  const a={id:'a',x:.5,y:.5,txPower:-14},b={id:'b',x:3.5,y:.5,txPower:-11};
+  const result={settings:{...IW40_SETTINGS},rooms:[
+    {id:'room-a',floorId:'f1',polygon:polygon(0,0,2.4,2.2),beacons:[a]},
+    {id:'room-b',floorId:'f1',polygon:polygon(2,0,2,2),beacons:[b]},
+    {id:'far-room',floorId:'f1',polygon:polygon(12,0,1,1),beacons:[]},
+    {id:'other-floor',floorId:'f2',polygon:polygon(0,0,1,1),beacons:[{id:'upstairs',x:.5,y:.5,txPower:8}]}
+  ]};
+  const grid=roomSignalGrid(result,'f1');
+  assert.equal(grid.cellSize,1);
+  assert.equal(grid.cells.length,12);
+  assert.equal(new Set(grid.cells.map(c=>`${c.column}:${c.row}`)).size,grid.cells.length);
+  for(const c of grid.cells){
+    assert.ok(Number.isInteger(c.column)&&Number.isInteger(c.row));
+    assert.equal(c.x,c.column+.5);assert.equal(c.y,c.row+.5);
+    assert.equal(c.rssi,Math.max(...[a,b].map(beacon=>signalAt(Math.hypot(c.x-beacon.x,c.y-beacon.y),{...result.settings,txPower:beacon.txPower}))));
+  }
+  const far=grid.cells.find(c=>c.column===12);
+  assert.ok(Number.isFinite(far.rssi)&&far.rssi<-80,'weak cells remain filled beyond the beacon coverage threshold');
+  const moved=roomSignalGrid(result,'f1',{roomId:'room-a',id:'a',x:20,y:.5});
+  assert.ok(moved.cells.find(c=>c.column===0&&c.row===0).rssi<grid.cells.find(c=>c.column===0&&c.row===0).rssi);
+  assert.equal(a.x,.5,'drag preview must not mutate saved beacon positions');
+  assert.deepEqual(roomSignalGrid(result,'missing-floor').cells,[]);
+});
+test('grid covers partial boundary tiles, negative coordinates, and rooms without beacons',()=>{
+  const result={settings:{...IW40_SETTINGS},rooms:[{id:'small',floorId:'f',polygon:[{x:-.2,y:-.2},{x:.2,y:-.2},{x:.2,y:.2},{x:-.2,y:.2}],beacons:[]}]};
+  const grid=roomSignalGrid(result,'f');
+  assert.equal(grid.cells.length,4,'boundary tiles are drawn and clipped instead of dropping tiles with centres outside the room');
+  assert.ok(grid.cells.every(c=>c.rssi===-Infinity));
+  assert.equal(roomSignalColor(-Infinity),'#e2e8f0');
+});
+test('RSSI colours interpolate continuously and clamp weak and strong signals',()=>{
+  assert.equal(roomSignalColor(-80),'rgb(37,99,235)');
+  assert.equal(roomSignalColor(-77.5),'rgb(36,155,237)');
+  assert.equal(roomSignalColor(-20),roomSignalColor(-45));
+  assert.equal(roomSignalColor(-120),roomSignalColor(-100));
+  assert.notEqual(roomSignalColor(-81),roomSignalColor(-80));
 });

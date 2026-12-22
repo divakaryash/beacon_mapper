@@ -1,12 +1,14 @@
 import React,{useId,useMemo,useRef,useState} from 'react';
-import {planRoomSignal,SIGNAL_RAINBOW_STOPS,validRoomBeaconPosition} from '../engines/roomSignal.js';
+import {planRoomSignal,roomSignalGrid,roomSignalColor,validRoomBeaconPosition} from '../engines/roomSignal.js';
 export default function RoomSignalOverlay({project,onSelect,selection,onEdit,editingDisabled=false}) {
   const prefix=useId(),drag=useRef(null),suppressClick=useRef(false);
   const [preview,setPreview]=useState(null);
   const result=useMemo(()=>{if(!project.roomSignalSettings?.enabled)return null;try{return planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,autoTxPower:true}});}catch{return null;}},[project.objects,project.widthMeters,project.drawingWidthPixels,project.floorAnalysis,project.roomSignalSettings,project.graph,project.annotationData,project.annotationFloor,project.roomSignalOverrides]);
+  const floor=project.coverageSettings?.floorId||project.graph.nodes[0]?.floorId||'floor-1';
+  const grid=useMemo(()=>{if(!result)return null;try{return roomSignalGrid(result,floor,preview);}catch(e){return {error:e.message};}},[result,floor,preview]);
   if(!result || project.temporaryHtmlDemo)return null;
-  const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels),floor=project.coverageSettings?.floorId||project.graph.nodes[0]?.floorId||'floor-1';
-  const rooms=result.rooms.filter(r=>r.floorId===floor),gradientId=`${prefix}-rainbow`;
+  const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
+  const rooms=result.rooms.filter(r=>r.floorId===floor),clipId=`${prefix}-signal-rooms`,smoothId=`${prefix}-signal-smooth`;
   const isSelected=(room,b,index)=>selection?.roomId===room.id && (selection.id ? selection.id===b.id : selection.index===index);
   function point(event){
     const svg=event.currentTarget.ownerSVGElement,p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;
@@ -38,14 +40,18 @@ export default function RoomSignalOverlay({project,onSelect,selection,onEdit,edi
     onEdit?.(active.room,active.index,{position:{x:active.b.x+p.x-active.start.x,y:active.b.y+p.y-active.start.y}});
   }
   const position=(room,b)=>preview?.roomId===room.id && preview.id===b.id?preview:b;
-  return <g pointerEvents="none" aria-label="Estimated circular rainbow classroom heatmap">
+  return <g pointerEvents="none" aria-label="Estimated classroom RSSI heatmap on a 1 by 1 metre grid">
     <defs>
-      <radialGradient id={gradientId}>{SIGNAL_RAINBOW_STOPS.map(s=><stop key={s.offset} offset={`${s.offset*100}%`} stopColor={s.color} stopOpacity={s.opacity}/>)}</radialGradient>
-      {rooms.map((r,index)=><clipPath key={r.id} id={`${prefix}-room-${index}`}><path fillRule="evenodd" clipRule="evenodd" d={[r.polygon,...r.polygon.holes].map(ring=>`M ${ring.map(p=>`${p.x/scale},${p.y/scale}`).join(' L ')} Z`).join(' ')}/></clipPath>)}
-    </defs>
-    {rooms.map((r,index)=><g key={r.id} clipPath={`url(#${prefix}-room-${index})`}>
-      {r.beacons.map(b=>{const p=position(r,b);return <circle key={b.id} cx={p.x/scale} cy={p.y/scale} r={(b.radius??result.radius)/scale} fill={`url(#${gradientId})`}/>;})}
-    </g>)}
+      <filter id={smoothId} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+        <feGaussianBlur stdDeviation={.45/scale} edgeMode="duplicate"/>
+      </filter>
+      <clipPath id={clipId}>{rooms.map(r=><path key={r.id} fillRule="evenodd" clipRule="evenodd" d={[r.polygon,...r.polygon.holes].map(ring=>`M ${ring.map(p=>`${p.x/scale},${p.y/scale}`).join(' L ')} Z`).join(' ')}/>)}</clipPath></defs>
+    <g clipPath={`url(#${clipId})`} opacity=".7" aria-label="Strongest predicted same-floor beacon signal">
+      <g filter={`url(#${smoothId})`} shapeRendering="crispEdges">
+      {grid?.cells?.map(c=><rect key={`${c.column}:${c.row}`} data-signal-cell={`${c.column}:${c.row}`} data-rssi={Number.isFinite(c.rssi)?c.rssi.toFixed(1):'none'} x={c.column/scale} y={c.row/scale} width={1/scale} height={1/scale} fill={roomSignalColor(c.rssi)}/>)}
+      </g>
+    </g>
+    {grid?.error&&<text x="12" y="24" fill="#b91c1c" role="alert">{grid.error}</text>}
     {rooms.map(r=><g key={r.id}>{r.beacons.map((b,i)=>{const p=position(r,b),selected=isSelected(r,b,i);return <g key={b.id} data-room-beacon-id={b.id} pointerEvents="all" tabIndex="0" role="button" style={{cursor:selected?'grab':'pointer',touchAction:'none'}} aria-label={`Edit or move ${r.name} beacon ${i+1}, ${b.manual?'manual':'automatic'} TX power ${b.txPower??result.settings.txPower} dBm`}
       onPointerDown={e=>beginDrag(e,r,b,i)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={()=>{drag.current=null;setPreview(null);}} onLostPointerCapture={()=>{drag.current=null;setPreview(null);}}
       onClick={e=>{e.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}onSelect?.({roomId:r.id,id:b.id,index:i});}}

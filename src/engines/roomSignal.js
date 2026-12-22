@@ -89,16 +89,46 @@ export function signalAt(distance, settings) {
   const reference=measured ? measuredRssi(settings.txPower) : settings.referenceRssi+settings.txPower-settings.referenceTxPower;
   return reference - 10 * settings.exponent * Math.log10(Math.max(.1, distance) / (measured ? 3 : settings.referenceDistance));
 }
-export const SIGNAL_RAINBOW_STOPS = [
-  {offset:0,color:'#fde047',opacity:.8},
-  {offset:.2,color:'#a3e635',opacity:.8},
-  {offset:.4,color:'#22c55e',opacity:.75},
-  {offset:.6,color:'#22d3ee',opacity:.75},
-  {offset:.78,color:'#2563eb',opacity:.75},
-  {offset:.9,color:'#a855f7',opacity:.65},
-  {offset:.97,color:'#ef4444',opacity:.45},
-  {offset:1,color:'#ef4444',opacity:0}
+export const ROOM_SIGNAL_COLOR_STOPS = [
+  {rssi:-45,color:[253,224,71]},
+  {rssi:-55,color:[163,230,53]},
+  {rssi:-65,color:[34,197,94]},
+  {rssi:-75,color:[34,211,238]},
+  {rssi:-80,color:[37,99,235]},
+  {rssi:-90,color:[168,85,247]},
+  {rssi:-100,color:[224,231,255]}
 ];
+export function roomSignalColor(rssi){
+  if(!Number.isFinite(rssi)) return '#e2e8f0';
+  const stops=ROOM_SIGNAL_COLOR_STOPS;
+  let color=stops.at(-1).color;
+  if(rssi>=stops[0].rssi) color=stops[0].color;
+  else for(let i=1;i<stops.length;i++) if(rssi>=stops[i].rssi){
+    const a=stops[i-1],b=stops[i],t=(a.rssi-rssi)/(a.rssi-b.rssi);
+    color=a.color.map((v,j)=>Math.round(v+(b.color[j]-v)*t));break;
+  }
+  return `rgb(${color.join(',')})`;
+}
+export function roomSignalGrid(result,floorId,preview=null){
+  const rooms=result.rooms.filter(r=>r.floorId===floorId),tiles=new Map();
+  const beacons=rooms.flatMap(room=>room.beacons.map(b=>({
+    beacon:preview?.roomId===room.id && preview.id===b.id ? {...b,x:preview.x,y:preview.y} : b,
+    settings:{...result.settings,txPower:b.txPower??result.settings.txPower}
+  })));
+  for(const room of rooms){
+    const bounds=boundsOf({points:room.polygon});
+    for(let row=Math.floor(bounds.y);row<Math.ceil(bounds.y+bounds.height);row++)
+      for(let column=Math.floor(bounds.x);column<Math.ceil(bounds.x+bounds.width);column++){
+        const key=`${column}:${row}`;
+        if(tiles.has(key)) continue;
+        if(tiles.size>=100000) throw new Error('The 1 m heatmap exceeds 100,000 cells. Select a smaller floor.');
+        const x=column+.5,y=row+.5;
+        const rssi=beacons.reduce((strongest,{beacon,settings})=>Math.max(strongest,signalAt(Math.hypot(x-beacon.x,y-beacon.y),settings)),-Infinity);
+        tiles.set(key,{column,row,x,y,rssi});
+      }
+  }
+  return {cellSize:1,cells:[...tiles.values()]};
+}
 export function signalRooms(project) {
   return project.objects.filter(o => {
     if(!['room','polygon','rectangle','nonWalkableArea','walkableArea','restrictedArea'].includes(o.type)) return false;
