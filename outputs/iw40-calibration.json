@@ -1,0 +1,83 @@
+{
+  "device": "IW40",
+  "distanceMeters": 3,
+  "distanceApproximate": true,
+  "txPowerSource": "User-provided settings; IW40 txPower fields are empty in CSVs",
+  "method": "Sample-count-weighted isotonic regression of per-log median RSSI, linearly interpolated between tested powers; no extrapolation",
+  "samples": 100,
+  "pathLossExponentMeasured": false,
+  "readings": [
+    {
+      "txPower": -14,
+      "samples": 4,
+      "median": -70.5,
+      "min": -78.0,
+      "max": -69.0,
+      "source": "ble_scan_data_1797922661179.csv",
+      "fittedRssi": -71.75
+    },
+    {
+      "txPower": -11,
+      "samples": 4,
+      "median": -73.0,
+      "min": -77.0,
+      "max": -69.0,
+      "source": "ble_scan_data_1797922500509.csv",
+      "fittedRssi": -71.75
+    },
+    {
+      "txPower": -8,
+      "samples": 9,
+      "median": -62.0,
+      "min": -67.0,
+      "max": -61.0,
+      "source": "ble_scan_data_1797921810870.csv",
+      "fittedRssi": -63.53846153846154
+    },
+    {
+      "txPower": -5,
+      "samples": 30,
+      "median": -64.0,
+      "min": -71.0,
+      "max": -61.0,
+      "source": "ble_scan_data_1797922924796.csv",
+      "fittedRssi": -63.53846153846154
+    },
+    {
+      "txPower": -2,
+      "samples": 8,
+      "median": -61.0,
+      "min": -65.0,
+      "max": -57.0,
+      "source": "ble_scan_data_1797923112125.csv",
+      "fittedRssi": -61.0
+    },
+    {
+      "txPower": 2,
+      "samples": 12,
+      "median": -54.0,
+      "min": -63.0,
+      "max": -53.0,
+      "source": "ble_scan_data_1797923241359.csv",
+      "fittedRssi": -54.0
+    },
+    {
+      "txPower": 4,
+      "samples": 20,
+      "median": -54.0,
+      "min": -59.0,
+      "max": -51.0,
+      "source": "ble_scan_data_1797923860183.csv",
+      "fittedRssi": -54.0
+    },
+    {
+      "txPower": 8,
+      "samples": 13,
+      "median": -52.0,
+      "min": -57.0,
+      "max": -49.0,
+      "source": "ble_scan_data_1797924014839.csv",
+      "fittedRssi": -52.0
+    }
+  ]
+}

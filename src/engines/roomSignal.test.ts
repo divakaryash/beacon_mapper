@@ -1,0 +1,307 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {IW40_SETTINGS,IW40_CALIBRATION,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
+import {pointInPolygon} from './floorGeometry.js';
+const project={widthMeters:30,drawingWidthPixels:30,graph:{nodes:[]},objects:[{id:'class-a',name:'Class A',type:'room',x:0,y:0,width:20,height:10}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,useMeasuredCalibration:false,autoTxPower:false,threshold:-74}};
+test('IW40 calibration and TX adjustment',()=>{
+  assert.equal(signalAt(3,{...IW40_SETTINGS,useMeasuredCalibration:false}),-62);
+  assert.equal(signalAt(3,{...IW40_SETTINGS,useMeasuredCalibration:false,txPower:-11}),-65);
+});
+test('room placement includes corners and stays inside polygons including holes',()=>{
+  const result=planRoomSignal(project),room=result.rooms[0];
+  assert.ok(room.beacons.length>1);
+  assert.equal(room.uncovered,0);
+  for(const b of room.beacons) assert.ok(pointInPolygon(b,room.polygon));
+  for(const p of room.polygon) assert.ok(room.beacons.some(b=>Math.hypot(p.x-b.x,p.y-b.y)<=result.radius));
+  const hole=[{x:8,y:3},{x:12,y:3},{x:12,y:7},{x:8,y:7}];
+  const withHole=planRoomSignal({...project,objects:[{...project.objects[0],holes:[hole]}]}).rooms[0];
+  for(const b of withHole.beacons) assert.ok(!pointInPolygon(b,hole));
+  assert.equal(planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,interval:100}}).rooms[0].beacons.length,room.beacons.length);
+});
+test('invalid calibration is rejected',()=>{
+  assert.throws(()=>planRoomSignal({...project,widthMeters:0}),/Calibrate/);
+  assert.throws(()=>planRoomSignal({...project,roomSignalSettings:{exponent:0}}),/valid signal/);
+});
+test('already imported API classroom polygons are used without drawing rooms again',()=>{
+  const points=[{x:0,y:0},{x:12,y:0},{x:12,y:10},{x:0,y:10}];
+  const hole=[{x:5,y:4},{x:7,y:4},{x:7,y:6},{x:5,y:6}];
+  const apiProject={...project,annotationData:{features:[]},annotationFloor:'2',objects:[
+    {id:'api-class',type:'nonWalkableArea',name:'Class 201',points,holes:[hole],floorId:'floor-1',origin:'reference',metadata:{sourceType:'Classroom',sourceId:'201'}},
+    {id:'api-room',type:'walkableArea',name:'Room 202',points:points.map(p=>({...p,x:p.x+15})),metadata:{sourceType:'Room'}},
+    {id:'api-wall',type:'nonWalkableArea',name:'Wall',points,metadata:{sourceType:'Wall'}},
+    {id:'api-lift',type:'nonWalkableArea',name:'Lift',points,metadata:{sourceType:'Lift'}},
+    {id:'api-corridor',type:'walkableArea',name:'Corridor',points,metadata:{sourceType:'Corridor'}}
+  ]};
+  const result=planRoomSignal(apiProject);
+  assert.deepEqual(result.rooms.map(r=>r.name),['Class 201','Room 202']);
+  assert.equal(result.rooms[0].polygon.holes.length,1);
+  for(const b of result.rooms[0].beacons) assert.ok(!pointInPolygon(b,hole));
+  assert.equal(result.rooms[0].uncovered,0);
+});
+test('API payload through the existing importer reaches the classroom heatmap',async()=>{
+  const {createManualAnnotationProject}=await import('../models/floorPlanOverlay.js');
+  const feature=(id,type,floor,x)=>({type:'Feature',id,properties:{type,name:id,floor},geometry:{type:'Polygon',coordinates:[[[x,0],[x+.0001,0],[x+.0001,.0001],[x,.0001],[x,0]]]}});
+  const imported=createManualAnnotationProject({}, {features:[feature('Class 101','Classroom',0,0),feature('Other floor','Room',1,.0002)]},'0');
+  const result=planRoomSignal({...imported,roomSignalSettings:{...IW40_SETTINGS,enabled:true,useMeasuredCalibration:false,autoTxPower:false}});
+  assert.deepEqual(result.rooms.map(r=>r.name),['Class 101']);
+  assert.ok(result.rooms[0].beacons.length>0);
+  assert.equal(result.rooms[0].uncovered,0);
+});
+test('beacons keep metric clearance from outer walls and holes while corners remain coverage targets',()=>{
+  const room={id:'large',name:'Large class',type:'room',x:0,y:0,width:30,height:40,holes:[[{x:12,y:15},{x:18,y:15},{x:18,y:25},{x:12,y:25}]]};
+  const result=planRoomSignal({...project,objects:[room]}), planned=result.rooms[0];
+  assert.ok(planned.beacons.length>1);
+  assert.equal(planned.uncovered,0);
+  for(const b of planned.beacons){
+    assert.ok(b.x>=1.5 && b.x<=28.5 && b.y>=1.5 && b.y<=38.5);
+    const dx=Math.max(12-b.x,0,b.x-18),dy=Math.max(15-b.y,0,b.y-25);
+    assert.ok(Math.hypot(dx,dy)>=1.5);
+  }
+  for(const p of planned.polygon) assert.ok(planned.beacons.some(b=>Math.hypot(p.x-b.x,p.y-b.y)<=result.radius));
+});
+test('no clearance fit reports a gap instead of putting a beacon against a wall',()=>{
+  const result=planRoomSignal({...project,objects:[{...project.objects[0],width:2}]}).rooms[0];
+  assert.equal(result.beacons.length,0);
+  assert.equal(result.coverage,0);
+  assert.match(result.warning,/No placement fits/);
+  assert.throws(()=>planRoomSignal({...project,roomSignalSettings:{wallClearance:0}}),/valid signal/);
+});
+test('wall clearance is configurable in metres at a non-unit drawing scale',()=>{
+  const result=planRoomSignal({...project,widthMeters:60,roomSignalSettings:{wallClearance:3}}).rooms[0];
+  assert.ok(result.beacons.length>0);
+  for(const b of result.beacons) assert.ok(b.x>=3 && b.x<=37 && b.y>=3 && b.y<=17);
+});
+test('rectangular classrooms use an adaptive straight row instead of redundant corner placements',()=>{
+  const small=planRoomSignal({...project,objects:[{...project.objects[0],width:12,height:8}]}).rooms[0];
+  assert.equal(small.beacons.length,1);
+  const result=planRoomSignal(project),room=result.rooms[0];
+  assert.equal(room.beacons.length,2);
+  assert.ok(room.beacons.every(b=>Math.abs(b.y-5)<1e-7));
+  assert.equal(room.uncovered,0);
+  const long=planRoomSignal({...project,objects:[{...project.objects[0],width:40}]}).rooms[0];
+  assert.equal(long.beacons.length,4);
+  assert.ok(long.beacons.every(b=>Math.abs(b.y-5)<1e-7));
+  assert.equal(long.uncovered,0);
+  const weaker=planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,txPower:-11}}).rooms[0];
+  assert.ok(weaker.beacons.length>room.beacons.length);
+});
+test('straight rows follow rotated classroom walls and preserve wall clearance',()=>{
+  const result=planRoomSignal({...project,objects:[{...project.objects[0],rotation:30}]}),room=result.rooms[0];
+  assert.equal(room.uncovered,0);
+  assert.equal(room.beacons.length,2);
+  const [a,b]=room.beacons;
+  assert.ok(Math.abs((b.y-a.y)/(b.x-a.x)-Math.tan(Math.PI/6))<1e-7);
+  for(const p of room.beacons) assert.ok(pointInPolygon(p,room.polygon));
+});
+test('irregular rooms with holes have no removable beacon and retain sampled coverage',()=>{
+  const result=planRoomSignal({...project,objects:[{...project.objects[0],width:30,height:25,holes:[[{x:12,y:8},{x:18,y:8},{x:18,y:17},{x:12,y:17}]]}]}),room=result.rooms[0];
+  assert.equal(room.uncovered,0);
+  const targets=[...room.cells,...room.polygon,...room.polygon.holes.flat()];
+  for(let i=0;i<room.beacons.length;i++){
+    assert.ok(targets.some(p=>room.beacons.every((b,j)=>j===i||Math.hypot(p.x-b.x,p.y-b.y)>result.radius+1e-7)),`beacon ${i} must supply unique coverage`);
+  }
+});
+test('eight-log IW40 calibration smooths reversed medians and interpolates measured powers',()=>{
+  assert.equal(IW40_CALIBRATION.reduce((n,row)=>n+row.samples,0),100);
+  assert.equal(measuredRssi(-14),-71.75);
+  assert.equal(measuredRssi(-11),-71.75);
+  assert.ok(Math.abs(measuredRssi(-8)-(-62*9-64*30)/39)<1e-9);
+  assert.equal(measuredRssi(0),-57.5);
+  assert.equal(measuredRssi(8),-52);
+  for(let tx=-14;tx<8;tx+=.5) assert.ok(measuredRssi(tx)<=measuredRssi(tx+.5));
+  assert.throws(()=>measuredRssi(9),/−14 to \+8/);
+  assert.throws(()=>measuredRssi(NaN),/−14 to \+8/);
+});
+test('measured calibration drives both signal and radius without fitting distance decay',()=>{
+  const settings={...IW40_SETTINGS,enabled:true,txPower:2,autoTxPower:false};
+  assert.equal(signalAt(3,settings),-54);
+  assert.ok(Math.abs(signalAt(6,settings)-(-54-30*Math.log10(2)))<1e-9);
+  assert.equal(signalAt(3,{...settings,referenceRssi:-99,referenceDistance:10,referenceTxPower:-14}),-54);
+  const plan=planRoomSignal({...project,roomSignalSettings:settings});
+  assert.ok(Math.abs(signalAt(plan.radius,settings)-(settings.threshold+settings.margin))<1e-9);
+  const low=planRoomSignal({...project,roomSignalSettings:{...settings,txPower:-14}});
+  assert.ok(low.radius<plan.radius);
+  assert.ok(low.rooms[0].beacons.length>=plan.rooms[0].beacons.length);
+  assert.throws(()=>planRoomSignal({...project,roomSignalSettings:{...settings,txPower:9}}),/supported TX power/);
+});
+test('only supported hardware TX levels are accepted for planned and manual reference power',()=>{
+  assert.throws(()=>planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,txPower:0}}),/supported TX power/);
+  assert.throws(()=>planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,referenceTxPower:-12}}),/supported TX power/);
+});
+test('automatic planning chooses individual supported powers and covers an asymmetric classroom',()=>{
+  const automatic={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true},objects:[{id:'asymmetric',name:'LR007',type:'polygon',points:[{x:0,y:0},{x:30,y:0},{x:30,y:10},{x:12,y:10},{x:12,y:22},{x:0,y:22}]}]};
+  const plan=planRoomSignal(automatic),room=plan.rooms[0];
+  assert.equal(plan.autoTxPower,true);
+  assert.equal(room.uncovered,0);
+  assert.equal(room.beacons.length,4);
+  assert.ok(new Set(room.beacons.map(b=>b.txPower)).size>1);
+  const targets=[...room.cells,...room.polygon,...room.polygon.holes.flat()];
+  for(const beacon of room.beacons){
+    assert.ok([8,4,2,-2,-5,-8,-11,-14].includes(beacon.txPower));
+    assert.ok(pointInPolygon(beacon,room.polygon));
+    assert.ok(beacon.wallDistance>=1.5-1e-7);
+    assert.ok(Number.isFinite(beacon.outsideRssi));
+    assert.ok(Math.abs(signalAt(beacon.radius,{...plan.settings,txPower:beacon.txPower})-(plan.settings.threshold+plan.settings.margin))<1e-7);
+  }
+  for(const p of targets) assert.ok(room.beacons.some(b=>Math.hypot(p.x-b.x,p.y-b.y)<=b.radius+1e-7));
+  for(const cell of room.cells.slice(0,20)) assert.equal(cell.rssi,Math.max(...room.beacons.map(b=>signalAt(Math.hypot(cell.x-b.x,cell.y-b.y),{...plan.settings,txPower:b.txPower}))));
+  assert.ok(room.outsideArea>0,'clipping cannot hide predicted outside signal');
+});
+test('automatic TX ignores the former user power and avoids maximum power when unnecessary',()=>{
+  const auto={...project,objects:[{...project.objects[0],width:5,height:5}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,txPower:8}};
+  const a=planRoomSignal(auto).rooms[0];
+  const b=planRoomSignal({...auto,roomSignalSettings:{...auto.roomSignalSettings,txPower:-14}}).rooms[0];
+  assert.deepEqual(a.beacons,b.beacons);
+  assert.equal(a.beacons.length,1);
+  assert.equal(a.beacons[0].txPower,-14);
+});
+test('automatic power preserves holes and reports rooms with no safe placement',()=>{
+  const room={...project.objects[0],width:20,height:20,holes:[[{x:8,y:8},{x:12,y:8},{x:12,y:12},{x:8,y:12}]]};
+  const plan=planRoomSignal({...project,objects:[room],roomSignalSettings:{...IW40_SETTINGS,enabled:true}}).rooms[0];
+  assert.equal(plan.uncovered,0);
+  for(const b of plan.beacons){assert.ok(pointInPolygon(b,plan.polygon));assert.ok(b.wallDistance>=1.5-1e-7);}
+  const narrow=planRoomSignal({...project,objects:[{...room,width:2,height:10,holes:[]}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}}).rooms[0];
+  assert.equal(narrow.beacons.length,0);
+  assert.equal(narrow.coverage,0);
+  assert.match(narrow.warning,/No placement fits/);
+});
+test('automatic planning prefers below -2 dBm when a small additional beacon covers the classroom',()=>{
+  const room=planRoomSignal({...project,objects:[{...project.objects[0],width:30}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}}).rooms[0];
+  assert.equal(room.uncovered,0);
+  assert.equal(room.beacons.length,2);
+  assert.ok(room.beacons.every(b=>b.txPower<-2));
+});
+test('manual beacon power and interval persist, resize its coverage and can return to automatic',()=>{
+  const auto={...project,objects:[{...project.objects[0],width:30,height:10}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const initial=planRoomSignal(auto).rooms[0];
+  const edited=configureRoomBeacon(auto,initial,0,{txPower:-14,interval:1200});
+  const reloaded=JSON.parse(JSON.stringify(edited));
+  const room=planRoomSignal(reloaded).rooms[0];
+  assert.equal(room.beacons.length,initial.beacons.length);
+  assert.equal(room.beacons[0].manual,true);
+  assert.equal(room.beacons[0].txPower,-14);
+  assert.equal(room.beacons[0].interval,1200);
+  assert.equal(room.beacons[0].x,initial.beacons[0].x);
+  assert.equal(room.beacons[0].y,initial.beacons[0].y);
+  assert.ok(room.beacons[0].radius<initial.beacons[0].radius);
+  assert.ok(room.uncovered>0,'manual low power must reveal the new gaps');
+  assert.ok(room.outsideArea<initial.outsideArea);
+  const restored=configureRoomBeacon(reloaded,room,0,null);
+  assert.equal(Object.keys(restored.roomSignalOverrides).length,0);
+  assert.deepEqual(planRoomSignal(restored).rooms[0].beacons,initial.beacons);
+});
+test('resetting one manual beacon preserves other beacon edits and stable positions',()=>{
+  let p={...project,objects:[{...project.objects[0],width:20,height:20}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  let room=planRoomSignal(p).rooms[0];
+  const original=room.beacons.map(b=>({x:b.x,y:b.y,txPower:b.txPower}));
+  p=configureRoomBeacon(p,room,0,{txPower:-11,interval:1000});
+  room=planRoomSignal(p).rooms[0];
+  p=configureRoomBeacon(p,room,1,{txPower:-5,interval:600});
+  room=planRoomSignal(p).rooms[0];
+  p=configureRoomBeacon(p,room,0,null);
+  room=planRoomSignal(p).rooms[0];
+  assert.equal(room.beacons[0].manual,false);
+  assert.equal(room.beacons[0].txPower,original[0].txPower);
+  assert.equal(room.beacons[1].manual,true);
+  assert.equal(room.beacons[1].txPower,-5);
+  assert.equal(room.beacons[1].interval,600);
+  assert.deepEqual(room.beacons.map(b=>({x:b.x,y:b.y})),original.map(b=>({x:b.x,y:b.y})));
+});
+test('manual config rejects unsupported power or invalid intervals and does not follow changed geometry',()=>{
+  const auto={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const room=planRoomSignal(auto).rooms[0];
+  for(const config of [{txPower:0,interval:800},{txPower:-8,interval:0},{txPower:-8,interval:NaN}]) assert.throws(()=>configureRoomBeacon(auto,room,0,config),/supported TX power/);
+  const edited=configureRoomBeacon(auto,room,0,{txPower:-14,interval:1200});
+  const changed=planRoomSignal({...edited,objects:[{...auto.objects[0],width:25}]}).rooms[0];
+  assert.match(changed.warning,/no longer match/);
+  assert.ok(changed.beacons.every(b=>!b.manual));
+});
+test('moving a selected beacon persists its position and reset restores its automatic position',()=>{
+  const p={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const before=planRoomSignal(p).rooms[0];
+  const updated=configureRoomBeacon(p,before,0,{position:{x:4,y:5}});
+  const after=planRoomSignal(JSON.parse(JSON.stringify(updated))).rooms[0];
+  const moved=after.beacons.find(b=>b.id===before.beacons[0].id);
+  assert.ok(moved);
+  assert.equal(moved.x,4);
+  assert.equal(moved.y,5);
+  assert.equal(moved.txPower,before.beacons[0].txPower);
+  assert.equal(moved.manual,true);
+  const reset=configureRoomBeacon(updated,after,after.beacons.indexOf(moved),null);
+  assert.deepEqual(planRoomSignal(reset).rooms[0].beacons,before.beacons);
+  for(const position of [{x:0,y:5},{x:-1,y:5},{x:NaN,y:5}]) assert.throws(()=>configureRoomBeacon(p,before,0,{position}),/at least 1.5 m/);
+});
+test('deleting beacons persists without automatic regeneration, including deleting the last beacon',()=>{
+  const p={...project,objects:[{...project.objects[0],width:5,height:5}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const before=planRoomSignal(p).rooms[0];
+  assert.equal(before.beacons.length,1);
+  const edited=configureRoomBeacon(p,before,0,{remove:true});
+  const after=planRoomSignal(JSON.parse(JSON.stringify(edited))).rooms[0];
+  assert.equal(after.beacons.length,0);
+  assert.equal(after.coverage,0);
+  assert.ok(after.uncovered>0);
+  assert.equal(edited.roomSignalOverrides[before.id].deleted,true);
+  assert.equal(planRoomSignal({...edited,roomSignalOverrides:{}}).rooms[0].beacons.length,1);
+});
+test('overlap cleanup after movement removes redundancy without adding coverage gaps or changing survivor IDs',()=>{
+  const p={...project,objects:[{...project.objects[0],width:20,height:20}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const before=planRoomSignal(p).rooms[0];
+  const edited=configureRoomBeacon(p,before,1,{position:{x:before.beacons[0].x,y:before.beacons[0].y}});
+  const after=planRoomSignal(edited).rooms[0];
+  const targets=[...before.cells,...before.polygon,...before.polygon.holes.flat()];
+  const expectedGaps=targets.filter(point=>!edited.roomSignalOverrides[before.id].beacons.some(b=>Math.hypot(point.x-b.x,point.y-b.y)<=before.beacons[0].radius+1e-7)).length;
+  assert.equal(after.autoRemoved,1);
+  assert.equal(after.beacons.length,2);
+  assert.equal(after.uncovered,expectedGaps);
+  assert.deepEqual(after.beacons.map(b=>b.id),[before.beacons[0].id,before.beacons[2].id]);
+  assert.equal(planRoomSignal(JSON.parse(JSON.stringify(edited))).rooms[0].beacons.length,2);
+  assert.equal(before.autoRemoved,0,'partial circle overlap does not justify deleting useful beacons');
+});
+test('two redundant overlapping beacons are automatically removed while one keeps full coverage',()=>{
+  const p={...project,objects:[{...project.objects[0],width:5,height:5}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const before=planRoomSignal(p).rooms[0];
+  const edited=configureRoomBeacon(p,before,0,{txPower:-8,interval:800});
+  const override=edited.roomSignalOverrides[before.id],b=override.beacons[0];
+  override.beacons.push({...b,id:'duplicate-2'},{...b,id:'duplicate-3'});
+  const after=planRoomSignal(edited).rooms[0];
+  assert.equal(after.autoRemoved,2);
+  assert.equal(after.beacons.length,1);
+  assert.equal(after.coverage,100);
+});
+test('beacon moves cannot enter polygon holes or their wall-clearance bands',()=>{
+  const p={...project,objects:[{...project.objects[0],width:20,height:20,holes:[[{x:8,y:8},{x:12,y:8},{x:12,y:12},{x:8,y:12}]]}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const room=planRoomSignal(p).rooms[0];
+  for(const position of [{x:10,y:10},{x:7,y:10}]) assert.throws(()=>configureRoomBeacon(p,room,0,{position}),/inside its classroom/);
+});
+test('safety margin is zero by default and older saved margins cannot silently change coverage',()=>{
+  assert.equal(IW40_SETTINGS.margin,0);
+  const plan=planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,margin:6}});
+  assert.equal(plan.settings.margin,0);
+  assert.ok(Math.abs(signalAt(plan.radius,plan.settings)-plan.settings.threshold)<1e-9);
+  const automatic=planRoomSignal({...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true,margin:12}});
+  assert.equal(automatic.settings.margin,0);
+  for(const b of automatic.rooms[0].beacons) assert.ok(Math.abs(signalAt(b.radius,{...automatic.settings,txPower:b.txPower})-automatic.settings.threshold)<1e-9);
+});
+
+test('generate heatmap enables the overlay and restores rooms with all beacons deleted',()=>{
+  const p={...project,objects:[{...project.objects[0],width:5,height:5}],roomSignalSettings:{...IW40_SETTINGS,enabled:false}};
+  const generated=generateRoomHeatmap(p);
+  assert.ok(generated.beaconCount>0);
+  assert.equal(generated.project.roomSignalSettings.enabled,true);
+  const room=generated.plan.rooms[0];
+  const deleted=configureRoomBeacon(generated.project,room,0,{remove:true});
+  assert.equal(planRoomSignal(deleted).rooms[0].beacons.length,0);
+  const regenerated=generateRoomHeatmap(deleted);
+  assert.equal(regenerated.beaconCount,generated.beaconCount);
+  assert.equal(Object.keys(regenerated.project.roomSignalOverrides).length,0);
+});
+test('generate heatmap preserves existing non-empty beacon edits and reports invalid placement',()=>{
+  const p={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const room=planRoomSignal(p).rooms[0];
+  const edited=configureRoomBeacon(p,room,0,{txPower:-14,interval:1200});
+  const generated=generateRoomHeatmap(edited);
+  assert.deepEqual(generated.project.roomSignalOverrides,edited.roomSignalOverrides,'preserve existing edit data');
+  assert.equal(generated.plan.rooms[0].beacons[0].interval,1200);
+  assert.throws(()=>generateRoomHeatmap({...p,objects:[{...p.objects[0],width:2}]}),/No classroom beacons/);
+  assert.throws(()=>generateRoomHeatmap({...p,objects:[]}),/Load floor annotations/);
+});

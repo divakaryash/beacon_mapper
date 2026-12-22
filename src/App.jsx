@@ -1,3 +1,4 @@
+import {configureRoomBeacon,generateRoomHeatmap} from "./engines/roomSignal.js";
 import {beaconCountSummary} from "./models/beaconRules.js";
 import ApiAnnotationImport from "./components/ApiAnnotationImport.jsx";
 import {createManualAnnotationProject} from "./models/floorPlanOverlay.js";
@@ -9,6 +10,7 @@ import StudioCanvas from "./components/StudioCanvas.jsx";
 import GraphPanel from "./components/GraphPanel.jsx";
 import BeaconPanel from "./components/BeaconPanel.jsx";
 import CoveragePanel from "./components/CoveragePanel.jsx";
+import RoomSignalPanel from "./components/RoomSignalPanel.jsx";
 import { BEACON_PROFILES } from "./engines/beaconPlacement.js";
 import { NavigationGraph } from "./engines/navigationGraph.js";
 import { calculateScale, formatScale } from "./domain/scale.js";
@@ -91,6 +93,8 @@ export default function App() {
   const [graphSelection, setGraphSelection] = useState(null);
   const [route, setRoute] = useState(null);
   const [beaconSelection,setBeaconSelection]=useState(null);
+  const [roomBeaconSelection,setRoomBeaconSelection]=useState(null);
+  useEffect(()=>setRoomBeaconSelection(null),[project?.annotationFloor,project?.annotationData]);
   const [importError, setImportError] = useState("");
   const [importing, setImporting] = useState(false);
   const importRequest = useRef(0);
@@ -211,6 +215,16 @@ export default function App() {
     }
     history.commit(changed?{...next,placementNeedsReview:!!next.beaconPlan,coverageAnalysis:null}:next);
   }
+  function generateHeatmap(){
+    try{
+      const generated=generateRoomHeatmap(project);
+      update(generated.project);setRoomBeaconSelection(null);setImportError('');
+      setStatus(`Heatmap generated · ${generated.beaconCount} classroom beacons`);
+    }catch(error){setImportError(error.message);setStatus('Heatmap generation failed');}
+  }
+  function editRoomBeacon(room,index,config){
+    try{update(configureRoomBeacon(project,room,index,config));setImportError('');if(config?.remove)setRoomBeaconSelection(null);}catch(error){setImportError(error.message);}
+  }
   async function beaconAction(action,data,preview=false){
     if(!scale||(!project.beaconPlan&&action!=="insert"))return;
     if(!preview)setTool("pan");
@@ -313,11 +327,12 @@ export default function App() {
           {tool === "poi" && <label>POI type<select value={poiCategory} onChange={(event) => setPoiCategory(event.target.value)}>{POI_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>}
         </section>
         <BeaconPanel project={project} tool={tool} update={update} setTool={setTool} selection={beaconSelection} setSelection={setBeaconSelection} planner={planner} error={planningError} focus={location=>setFocusLocation({...location,request:Date.now()})}/>
+        <RoomSignalPanel project={project} update={update} selection={roomBeaconSelection} setSelection={setRoomBeaconSelection} />
         <LayersPanel project={project} update={update} />
         <button className="reset" type="button" onClick={reset}>Clear local project</button>
       </aside>
 
-      <section className="canvas-area">{importError&&<p className="map-import-error" role="alert">{importError}</p>}<StudioCanvas beaconEditingDisabled={planner.busy||showHtmlDemo} demoBusy={planner.busy} project={showHtmlDemo&&htmlDemo?{...project,beaconPlan:{...project.beaconPlan,beacons:htmlDemo.beacons},coverageAnalysis:null,beaconView:'model',annotatedBeaconsOnly:false,temporaryHtmlDemo:true}:project} htmlDemo={htmlDemo} showHtmlDemo={showHtmlDemo} onShowHtmlDemo={value=>{setShowHtmlDemo(value);setBeaconSelection(null);}} onGenerateHtmlDemo={options=>planner.command("htmlDemo",options)} onBeaconViewChange={beaconView=>update({...project,beaconView,annotatedBeaconsOnly:false})} onAnnotatedBeaconsChange={annotatedBeaconsOnly=>update({...project,annotatedBeaconsOnly})} onOverlayChange={floorPlanOverlay=>update({...project,floorPlanOverlay})} tool={!planner.busy&&["beaconInsert","beaconMove"].includes(tool)?tool:"pan"} poiCategory={poiCategory} selectedId={null} onSelect={setSelectedId} onAdd={addObject} onChange={updateObject} onDelete={deleteObject} graphSelection={graphSelection} setGraphSelection={setGraphSelection} onGraphAction={graphAction} route={route} setBeaconSelection={setBeaconSelection} onBeaconAction={beaconAction} focusLocation={focusLocation} beaconSelection={beaconSelection}/></section>
+      <section className="canvas-area">{importError&&<p className="map-import-error" role="alert">{importError}</p>}<StudioCanvas onGenerateHeatmap={generateHeatmap} roomBeaconSelection={roomBeaconSelection} onRoomBeaconEdit={editRoomBeacon} onRoomBeaconSelect={selection=>{setRoomBeaconSelection(selection);setSelectedId(null);setBeaconSelection(null);}} beaconEditingDisabled={planner.busy||showHtmlDemo} demoBusy={planner.busy} project={showHtmlDemo&&htmlDemo?{...project,beaconPlan:{...project.beaconPlan,beacons:htmlDemo.beacons},coverageAnalysis:null,beaconView:'model',annotatedBeaconsOnly:false,temporaryHtmlDemo:true}:project} htmlDemo={htmlDemo} showHtmlDemo={showHtmlDemo} onShowHtmlDemo={value=>{setShowHtmlDemo(value);setBeaconSelection(null);}} onGenerateHtmlDemo={options=>planner.command("htmlDemo",options)} onBeaconViewChange={beaconView=>update({...project,beaconView,annotatedBeaconsOnly:false})} onAnnotatedBeaconsChange={annotatedBeaconsOnly=>update({...project,annotatedBeaconsOnly})} onOverlayChange={floorPlanOverlay=>update({...project,floorPlanOverlay})} tool={!planner.busy&&["beaconInsert","beaconMove"].includes(tool)?tool:"pan"} poiCategory={poiCategory} selectedId={null} onSelect={setSelectedId} onAdd={addObject} onChange={updateObject} onDelete={deleteObject} graphSelection={graphSelection} setGraphSelection={setGraphSelection} onGraphAction={graphAction} route={route} setBeaconSelection={setBeaconSelection} onBeaconAction={beaconAction} focusLocation={focusLocation} beaconSelection={beaconSelection}/></section>
 
     </main>
   );

@@ -5,7 +5,7 @@ import {geometryForProject} from "../models/deployments.js";
 import {BEACON_PROFILES} from "../engines/beaconPlacement.js";
 import {DEFAULT_PLANNING_SETTINGS} from "../engines/deploymentPlanner.js";
 
-export default function CoverageSummary({project, busy}) {
+export default function CoverageSummary({project, busy, onGenerateHeatmap}) {
   const coverageDialog = useRef(null);
   const result = project.beaconPlan;
   const coverage = project.coverageAnalysis;
@@ -39,8 +39,11 @@ export default function CoverageSummary({project, busy}) {
       <button className="generate-placement-button" type="submit" form="beacon-placement-form" disabled={busy}>
         Generate placement
       </button>
+      <button className="generate-placement-button" type="button" onClick={onGenerateHeatmap} disabled={busy||!onGenerateHeatmap}>
+        Generate heatmap
+      </button>
     <div className="beacon-summary-toolbar" aria-label="Beacon totals and coverage">
-      <span className="model-beacon-total">Generated: <strong>{result?.beacons.length || 0}</strong></span>
+      <span className="model-beacon-total">Waypoint beacons: <strong>{result?.beacons.length || 0}</strong></span>
       {annotatedCoverage?.count !== undefined && <span className="annotated-beacon-total">Annotated: <strong>{annotatedCoverage.count}</strong></span>}
       <button
         type="button"

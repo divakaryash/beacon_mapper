@@ -1,3 +1,4 @@
+import RoomSignalOverlay from "./RoomSignalOverlay.jsx";
 import CoverageSummary from "./CoverageSummary.jsx";
 import {
   MODEL_BEACON_COLOR, ANNOTATED_BEACON_COLOR, BEACON_DOT_RADIUS,
@@ -105,7 +106,7 @@ function FloorPlan({ project, source }) {
   return <image className={`floor-source ${project.floorAnalysis?.method === "aligned-venue-reference" ? "reference-source" : ""}`} href={source} x="0" y="0" width={width} height={height} preserveAspectRatio="none" />;
 }
 
-export default function StudioCanvas({ htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange }) {
+export default function StudioCanvas({ onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange }) {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -494,7 +495,7 @@ const popupHeight = popupLines.length * 16 + 12;
         <span style={{ color: ANNOTATED_BEACON_COLOR }}>● Annotated data</span>
       </div>}
 
-      {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} />}
+      {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
 
       <div className="map-controls">
         <button type="button" onClick={toggleFullscreen}>
@@ -658,6 +659,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           })}
         </g>}
 
+        <RoomSignalOverlay project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
 
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && beaconView === "model" && project.layers.warnings?.visible && <g pointerEvents="none">
