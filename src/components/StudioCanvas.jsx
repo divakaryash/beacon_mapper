@@ -1,3 +1,4 @@
+import {exportCanvasPng} from '../models/deploymentExport.js';
 import ComputationLoader from './ComputationLoader.jsx';
 import {ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
 import RoomSignalOverlay from "./RoomSignalOverlay.jsx";
@@ -113,6 +114,13 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   const containerRef = useRef(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [mapError, setMapError] = useState("");
+  const [exporting,setExporting]=useState(false);
+  async function saveScreenshot(){
+    setExporting(true);setMapError('');
+    try{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await exportCanvasPng(svgRef.current,{width,height});}
+    catch(error){setMapError(error.message);}
+    finally{setExporting(false);}
+  }
   useEffect(() => { const changed = () => setFullscreen(document.fullscreenElement === containerRef.current); document.addEventListener("fullscreenchange", changed); return () => document.removeEventListener("fullscreenchange", changed); }, []);
   useEffect(() => { const observer = new ResizeObserver(() => { const svg = svgRef.current; if (!svg) return; const rect = svg.getBoundingClientRect(), v = viewRef.current; const next = { ...v, height: v.width * rect.height / rect.width }; viewRef.current = next; applyView(next); }); observer.observe(containerRef.current); return () => observer.disconnect(); }, []);
   async function toggleFullscreen() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await containerRef.current.requestFullscreen(); } catch { setMapError("Fullscreen is unavailable in this browser."); } }
@@ -486,7 +494,7 @@ const popupHeight = popupLines.length * 16 + 12;
   return (
     <div ref={containerRef} className={`studio-canvas ${project.floorAnalysis ? "reference-canvas" : ""} ${tool === "pan" || spacePressed ? "is-panning" : ""}`}>
 
-      {computationBusy&&<ComputationLoader/>}
+      {(computationBusy||exporting)&&<ComputationLoader/>}
       {project.floorAnalysis && <div className="polygon-legend" aria-label="Map colour legend">
         <span><i className="legend-room" />Rooms / shops</span>
         <span>Corridors: navigation paths</span>
@@ -509,6 +517,7 @@ const popupHeight = popupLines.length * 16 + 12;
       </div>}
 
       <div className="map-controls">
+        {/* <button type="button" disabled={computationBusy||exporting} onClick={saveScreenshot}>{exporting?"Saving screenshot…":"Save floor plan PNG"}</button> */}
         <button type="button" onClick={toggleFullscreen}>
           {fullscreen ? "Exit fullscreen" : "Fullscreen"}
         </button>

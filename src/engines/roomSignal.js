@@ -111,7 +111,7 @@ function doorCandidates(project){
   return doors;
 }
 function nearestRoomBoundary(point,polygon){
-  return polygon.reduce((best,a,i)=>{const p=segmentProjection(point,a,polygon[(i+1)%polygon.length]);return !best||p.distance<best.distance?p:best;},null);
+  return [polygon,...(polygon.holes||[])].reduce((nearest,ring)=>ring.reduce((best,a,i)=>{const p=segmentProjection(point,a,ring[(i+1)%ring.length]);return !best||p.distance<best.distance?p:best;},nearest),null);
 }
 function probeBeyond(point,boundary,polygon){
   const dx=boundary.x-point.x,dy=boundary.y-point.y,d=Math.hypot(dx,dy);
@@ -121,13 +121,14 @@ function probeBeyond(point,boundary,polygon){
 }
 export function roomOutsideSignal(beacon,room,settings){
   const profile={...settings,txPower:beacon.txPower??settings.txPower};
-  const boundary=nearestRoomBoundary(beacon,room.polygon),wallPoint=probeBeyond(beacon,boundary,room.polygon);
-  const wallRssi=signalAt(boundary.distance+ROOM_PROPAGATION.outsideDistance,profile)-ROOM_PROPAGATION.concreteLossDb;
+  const boundary=nearestRoomBoundary(beacon,room.polygon),wallPoint=settings.containOutside?{x:boundary.x,y:boundary.y}:probeBeyond(beacon,boundary,room.polygon);
+  const outsideOffset=settings.containOutside?0:ROOM_PROPAGATION.outsideDistance;
+  const wallRssi=signalAt(boundary.distance+outsideOffset,profile)-ROOM_PROPAGATION.concreteLossDb;
   const known=!!room.doors?.length;
   const door=known ? room.doors.reduce((a,b)=>Math.hypot(beacon.x-a.x,beacon.y-a.y)<=Math.hypot(beacon.x-b.x,beacon.y-b.y)?a:b) : boundary;
   const doorDistance=Math.hypot(beacon.x-door.x,beacon.y-door.y);
-  const doorRssi=signalAt(doorDistance+ROOM_PROPAGATION.outsideDistance,profile)-ROOM_PROPAGATION.openDoorLossDb;
-  const doorPoint=probeBeyond(beacon,door,room.polygon);
+  const doorRssi=signalAt(doorDistance+outsideOffset,profile)-ROOM_PROPAGATION.openDoorLossDb;
+  const doorPoint=settings.containOutside?{x:door.x,y:door.y}:probeBeyond(beacon,door,room.polygon);
   const rssi=Math.max(wallRssi,doorRssi);
   return {wallRssi,doorRssi,rssi,doorKnown:known,point:doorRssi>=wallRssi?doorPoint:wallPoint,kind:doorRssi>=wallRssi?'door':'concrete wall',limitExceeded:rssi>=ROOM_PROPAGATION.outsideLimit};
 }
@@ -196,7 +197,8 @@ export function signalRooms(project) {
   });
 }
 export function planRoomSignal(project) {
-  const s={...IW40_SETTINGS,...project.roomSignalSettings,margin:0};
+  const {beaconModel,...savedSettings}=project.roomSignalSettings||{};
+  const s={...IW40_SETTINGS,...savedSettings,...(beaconModel==='IW207'?{interval:IW40_SETTINGS.interval}:{}),margin:0};
   const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
   if (!(scale>0) || !Number.isFinite(scale) || project.floorAnalysis?.scaleAssumed) throw new Error('Calibrate the floor plan dimensions first.');
   if (!Object.values(s).every(v=>typeof v==='boolean'||Number.isFinite(v)) || s.referenceDistance<=0 || s.exponent<1 || s.exponent>6 || s.interval<=0 || s.margin<0 || s.wallClearance<=0 || s.referenceRssi>=0 || s.threshold>=0 || s.txPower < -100 || s.txPower>20) throw new Error('Enter valid signal settings (path-loss exponent 1–6).');
@@ -341,13 +343,27 @@ function optimizeRoomSignals(project,settings){
       const outsideViolation=beacons.some(b=>roomOutsideSignal(b,propagationRoom,settings).limitExceeded)?1:0;
       if(!best || uncovered<best.uncovered || (uncovered===best.uncovered && (outsideViolation<best.outsideViolation || (outsideViolation===best.outsideViolation && (score<best.score-1e-7 || (Math.abs(score-best.score)<1e-7 && (beacons.length<best.beacons.length || (beacons.length===best.beacons.length && totalPower<best.totalPower)))))))) best={...room,beacons,uncovered,outsideArea,score,totalPower,outsideViolation};
     }
-    if(settings.containOutside && (best.outsideViolation||best.beacons.length>3)){
+    let singleChoice;
+    if(settings.containOutside){
+      const positions=[{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2},...base.cells];
+      for(const position of positions){
+        if(!validRoomBeaconPosition(base,position,settings.wallClearance))continue;
+        const required=Math.max(...base.polygon.map(p=>distance(p,position)));
+        const profile=profiles.find(p=>p.txPower<=-2&&p.radius+1e-7>=required);
+        if(!profile)continue;
+        const candidate={...position,...profile},outside=roomOutsideSignal(candidate,propagationRoom,settings);
+        if(!singleChoice || Number(outside.limitExceeded)<singleChoice.violation || (Number(outside.limitExceeded)===singleChoice.violation&&(candidate.txPower<singleChoice.txPower || (candidate.txPower===singleChoice.txPower&&outside.rssi<singleChoice.spill))))singleChoice={...candidate,violation:Number(outside.limitExceeded),spill:outside.rssi};
+      }
+      if(singleChoice)best={...best,beacons:[singleChoice],uncovered:0,outsideViolation:singleChoice.violation};
+      else singleChoice=null;
+    }
+    if(settings.containOutside && (!singleChoice&&(best.outsideViolation||best.beacons.length>3))){
       // shortcut: sampled placements with a three-beacon budget; report gaps and infeasible containment.
       let candidates=base.cells.filter(p=>validRoomBeaconPosition(base,p,settings.wallClearance)).map(p=>{
         const profile=profiles.filter(profile=>!roomOutsideSignal({...p,...profile},propagationRoom,settings).limitExceeded).at(-1);
         return profile?{...p,...profile}:null;
       }).filter(Boolean);
-      if(!candidates.length) candidates=base.cells.filter(p=>validRoomBeaconPosition(base,p,settings.wallClearance)).map(p=>({...p,...profiles[0]}));
+      if(!candidates.length)candidates=base.cells.filter(p=>validRoomBeaconPosition(base,p,settings.wallClearance)).map(p=>({...p,...profiles[0]}));
       candidates=candidates.map(b=>({...b,outsideRssi:roomOutsideSignal(b,propagationRoom,settings).rssi,covered:targets.map((p,i)=>(p.x-b.x)**2+(p.y-b.y)**2<=(b.radius+1e-7)**2?i:-1).filter(i=>i>=0)}));
       const reachableSet=new Set();
       for(const b of candidates) for(const i of b.covered) reachableSet.add(i);
@@ -413,7 +429,7 @@ function optimizeRoomSignals(project,settings){
     if(settings.containOutside && beacons.some(b=>b.outsideLimitExceeded)) warning=warning||'Best-effort placement: outside RSSI may reach −80 dBm or stronger with this configuration. Door positions or physical changes are needed to verify containment.';
     const uncovered=targets.filter(p=>!beacons.some(b=>distance(p,b)<=b.radius+1e-7)).length;
     const outsideArea=outside.filter(p=>beacons.some(b=>roomSignalAtPoint(b,p,propagationRoom,settings)>=ROOM_PROPAGATION.outsideLimit)).length*outsideStep**2;
-    return {...best,doors:roomDoors,beacons,warning,uncovered,outsideArea,autoRemoved,outsideLimitExceeded:beacons.some(b=>b.outsideLimitExceeded),coverage:100*(1-uncovered/targets.length),cells:base.cells.map(p=>({...p,rssi:beacons.reduce((rssi,b)=>Math.max(rssi,signalAt(distance(p,b),{...settings,txPower:b.txPower})),-Infinity)}))};
+    return {...best,doors:roomDoors,beacons,warning,uncovered,outsideArea,autoRemoved,outsideLimitExceeded:beacons.some(b=>b.outsideLimitExceeded),containmentInfeasible:settings.containOutside&&beacons.some(b=>b.outsideLimitExceeded),coverage:100*(1-uncovered/targets.length),cells:base.cells.map(p=>({...p,rssi:beacons.reduce((rssi,b)=>Math.max(rssi,signalAt(distance(p,b),{...settings,txPower:b.txPower})),-Infinity)}))};
   });
   return {...plans[0],settings,autoTxPower:true,radius:Math.max(0,...rooms.flatMap(r=>r.beacons.map(b=>b.radius))),rooms};
 }
@@ -425,6 +441,9 @@ export function validRoomBeaconPosition(room,point,clearance){
 function removeRedundantRoomBeacons(beacons,targets){
   const covers=(p,b)=>Math.hypot(p.x-b.x,p.y-b.y)<=b.radius+1e-7;
   const counts=targets.map(p=>beacons.filter(b=>covers(p,b)).length);
+  const coversUnion=b=>targets.every((p,i)=>!counts[i]||covers(p,b));
+  const single=beacons.find(b=>b.manual&&coversUnion(b))||beacons.find(coversUnion);
+  if(single&&beacons.length>1){const removed=beacons.length-1;beacons.splice(0,beacons.length,single);return removed;}
   let removed=0;
   for(let i=beacons.length-1;i>=0;i--){
     const covered=[];targets.forEach((p,j)=>{if(covers(p,beacons[i])) covered.push(j);});
@@ -453,7 +472,8 @@ export function configureRoomBeacon(project,room,index,config){
 }
 
 export function prepareRoomHeatmap(project){
-  return{...project,roomSignalSettings:{...IW40_SETTINGS,...project.roomSignalSettings,enabled:true,autoTxPower:true,containOutside:true,margin:0},roomSignalOverrides:Object.fromEntries(Object.entries(project.roomSignalOverrides||{}).filter(([,override])=>!Array.isArray(override?.beacons)||override.beacons.length>0))};
+  const {beaconModel,...savedSettings}=project.roomSignalSettings||{};
+  return{...project,roomSignalSettings:{...IW40_SETTINGS,...savedSettings,...(beaconModel==='IW207'?{interval:IW40_SETTINGS.interval}:{}),enabled:true,autoTxPower:true,containOutside:true,margin:0},roomSignalOverrides:Object.fromEntries(Object.entries(project.roomSignalOverrides||{}).filter(([,override])=>!Array.isArray(override?.beacons)||override.beacons.length>0))};
 }
 
 export function generateRoomHeatmap(project){

@@ -24,6 +24,7 @@ export default function RoomSignalPanel({project,update,selection,setSelection,r
         <label>Advertising interval (ms)<input type="number" min="1" step="1" value={draftInterval} onChange={e=>setDraftInterval(e.target.value)}/></label>
         <button type="submit" disabled={!Number.isFinite(Number(draftInterval))||Number(draftInterval)<=0}>Save beacon configuration</button>
       </form>
+      {/* {selected.safetyAdjustedFrom!==undefined&&<small role="status">TX reduced to {selected.txPower} dBm to meet the boundary limit.</small>} */}
       {/*
       <small>Scenario: {ROOM_PROPAGATION.concreteLossDb} dB concrete loss, open door {ROOM_PROPAGATION.openDoorLossDb} dB loss; reception {ROOM_PROPAGATION.outsideDistance} m outside. {selected.doorKnown?'Door position supplied.':'Door position unknown: showing a worst-case opening, not a mapped door.'}</small>
       {selected.powerReducedFrom!==undefined&&<p role="status">Automatic TX reduced from {selected.powerReducedFrom} to {selected.txPower} dBm.</p>}

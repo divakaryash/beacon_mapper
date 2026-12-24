@@ -1,0 +1,352 @@
+{
+  "deviceMac": "7C:D9:F4:04:81:DB",
+  "observedName": "IW207",
+  "userReportedModel": "IW207",
+  "modelIdentityConfirmed": true,
+  "txPowerDbm": -5,
+  "txPowerSource": "user report and configuration screenshot; not populated for target in CSV",
+  "advertisingIntervalMs": 1300,
+  "advertisingIntervalSource": "configuration screenshot",
+  "distanceMeters": null,
+  "doorState": "closed",
+  "calibrationApplied": false,
+  "limitations": [
+    "Other beacons excluded by MAC.",
+    "Receiver height and individual scan positions/distances remain unknown; room centre and mounting height are user confirmed.",
+    "Inside/corner and corridor routes are not segmented by position.",
+    "Single TX level cannot establish a measured TX-to-RSSI curve.",
+    "Do not combine with IW40 calibration without distance measurements and a separate device profile."
+  ],
+  "scenarios": [
+    {
+      "scenario": "inside_class",
+      "file": "ac01 inside class.csv",
+      "sha256": "e1bafbf1a79421bb5a154426c4eb782782704e5f5167a08942a85f1792d6d4f8",
+      "totalRows": 75,
+      "targetSamples": 8,
+      "excludedRows": 67,
+      "minRssiDbm": -74.0,
+      "medianRssiDbm": -58.0,
+      "maxRssiDbm": -57.0,
+      "samplesAtOrAboveMinus80": 8,
+      "percentAtOrAboveMinus80": 100.0,
+      "firstTimestamp": "2026-12-24 11:37:06.840",
+      "lastTimestamp": "2026-12-24 11:37:22.655",
+      "observations": [
+        {
+          "timestamp": "2026-12-24 11:37:06.840",
+          "rssiDbm": -57.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:08.162",
+          "rssiDbm": -58.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:09.482",
+          "rssiDbm": -58.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:10.801",
+          "rssiDbm": -59.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:13.430",
+          "rssiDbm": -58.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:14.750",
+          "rssiDbm": -57.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:18.708",
+          "rssiDbm": -73.0
+        },
+        {
+          "timestamp": "2026-12-24 11:37:22.655",
+          "rssiDbm": -74.0
+        }
+      ]
+    },
+    {
+      "scenario": "inside_and_corners",
+      "file": "ac01-102 inside class and corner area.csv",
+      "sha256": "7906321429a02564b6c2b3fae83cfe48482ca39c0e061f7f2e0805fba5bf1961",
+      "totalRows": 159,
+      "targetSamples": 19,
+      "excludedRows": 140,
+      "minRssiDbm": -88.0,
+      "medianRssiDbm": -72.0,
+      "maxRssiDbm": -54.0,
+      "samplesAtOrAboveMinus80": 13,
+      "percentAtOrAboveMinus80": 68.42105263157895,
+      "firstTimestamp": "2026-12-24 11:39:04.105",
+      "lastTimestamp": "2026-12-24 11:39:38.363",
+      "observations": [
+        {
+          "timestamp": "2026-12-24 11:39:04.105",
+          "rssiDbm": -54.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:05.428",
+          "rssiDbm": -59.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:06.743",
+          "rssiDbm": -69.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:09.375",
+          "rssiDbm": -70.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:10.691",
+          "rssiDbm": -74.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:12.010",
+          "rssiDbm": -70.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:13.327",
+          "rssiDbm": -72.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:15.959",
+          "rssiDbm": -88.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:17.278",
+          "rssiDbm": -85.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:18.597",
+          "rssiDbm": -84.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:22.547",
+          "rssiDbm": -84.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:23.871",
+          "rssiDbm": -69.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:26.502",
+          "rssiDbm": -69.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:27.820",
+          "rssiDbm": -77.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:31.774",
+          "rssiDbm": -71.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:33.092",
+          "rssiDbm": -87.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:35.726",
+          "rssiDbm": -88.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:37.043",
+          "rssiDbm": -74.0
+        },
+        {
+          "timestamp": "2026-12-24 11:39:38.363",
+          "rssiDbm": -72.0
+        }
+      ]
+    },
+    {
+      "scenario": "adjacent_class_soft_partition",
+      "file": "Beacon placed at ac01-102 reading captured from 103 class with soft partition.csv",
+      "sha256": "a10b12e9ab3a4e45f7622e85896e1f35f0b5f1f9eddb48e279a9e10a7c389546",
+      "totalRows": 332,
+      "targetSamples": 31,
+      "excludedRows": 301,
+      "minRssiDbm": -90.0,
+      "medianRssiDbm": -78.0,
+      "maxRssiDbm": -64.0,
+      "samplesAtOrAboveMinus80": 19,
+      "percentAtOrAboveMinus80": 61.29032258064516,
+      "firstTimestamp": "2026-12-24 11:42:40.180",
+      "lastTimestamp": "2026-12-24 11:43:40.782",
+      "observations": [
+        {
+          "timestamp": "2026-12-24 11:42:40.180",
+          "rssiDbm": -90.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:41.499",
+          "rssiDbm": -81.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:42.816",
+          "rssiDbm": -83.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:44.134",
+          "rssiDbm": -82.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:45.453",
+          "rssiDbm": -80.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:50.720",
+          "rssiDbm": -75.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:52.034",
+          "rssiDbm": -70.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:53.360",
+          "rssiDbm": -75.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:54.672",
+          "rssiDbm": -83.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:58.629",
+          "rssiDbm": -82.0
+        },
+        {
+          "timestamp": "2026-12-24 11:42:59.947",
+          "rssiDbm": -85.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:03.898",
+          "rssiDbm": -73.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:05.212",
+          "rssiDbm": -70.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:07.849",
+          "rssiDbm": -64.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:09.167",
+          "rssiDbm": -72.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:10.478",
+          "rssiDbm": -66.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:13.145",
+          "rssiDbm": -70.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:14.432",
+          "rssiDbm": -76.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:15.756",
+          "rssiDbm": -77.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:17.068",
+          "rssiDbm": -72.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:18.390",
+          "rssiDbm": -78.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:22.342",
+          "rssiDbm": -79.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:23.658",
+          "rssiDbm": -84.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:24.975",
+          "rssiDbm": -81.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:27.609",
+          "rssiDbm": -85.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:28.931",
+          "rssiDbm": -76.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:31.561",
+          "rssiDbm": -78.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:32.879",
+          "rssiDbm": -77.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:35.521",
+          "rssiDbm": -85.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:38.148",
+          "rssiDbm": -81.0
+        },
+        {
+          "timestamp": "2026-12-24 11:43:40.782",
+          "rssiDbm": -80.0
+        }
+      ]
+    },
+    {
+      "scenario": "inside_to_corridor",
+      "file": "ac01-102 inside class to move out side class coridor.csv",
+      "sha256": "2d48433e7c810b2e53bda3c64e60255584de5e0a68ec8b533026c29c02a7946b",
+      "totalRows": 6,
+      "targetSamples": 1,
+      "excludedRows": 5,
+      "minRssiDbm": -82.0,
+      "medianRssiDbm": -82.0,
+      "maxRssiDbm": -82.0,
+      "samplesAtOrAboveMinus80": 0,
+      "percentAtOrAboveMinus80": 0.0,
+      "firstTimestamp": "2026-12-24 11:42:03.292",
+      "lastTimestamp": "2026-12-24 11:42:03.292",
+      "observations": [
+        {
+          "timestamp": "2026-12-24 11:42:03.292",
+          "rssiDbm": -82.0
+        }
+      ]
+    }
+  ],
+  "room": {
+    "name": "AC-01-LR-102",
+    "widthOriginal": "14 ft 2 in",
+    "lengthOriginal": "27 ft 9 in",
+    "widthMeters": 4.318,
+    "lengthMeters": 8.4582,
+    "areaSquareMeters": 36.5225,
+    "source": "User-supplied classroom dimensions",
+    "beaconPositionMeters": {
+      "x": 2.159,
+      "y": 4.2291,
+      "origin": "one room corner",
+      "source": "user confirmed room centre",
+      "heightMeters": {
+        "min": 2.4384,
+        "max": 2.7432,
+        "source": "user reported 8\u20139 ft"
+      }
+    },
+    "measurementPositionsMeters": null,
+    "centerHorizontalDistancesMeters": {
+      "nearestSideWall": 2.159,
+      "endWall": 4.2291,
+      "corner": 4.7483
+    }
+  }
+}

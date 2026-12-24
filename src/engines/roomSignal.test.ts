@@ -301,8 +301,8 @@ test('generate heatmap enables the overlay and restores rooms with all beacons d
   assert.equal(Object.keys(regenerated.project.roomSignalOverrides).length,0);
 });
 test('generate heatmap preserves existing non-empty beacon edits and reports invalid placement',()=>{
-  const p={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
-  const room=planRoomSignal(p).rooms[0];
+  const p={...project,objects:[{...project.objects[0],width:20,height:20}],roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const room=generateRoomHeatmap(p).plan.rooms[0];
   const edited=configureRoomBeacon(p,room,0,{txPower:-14,interval:1200});
   const generated=generateRoomHeatmap(edited);
   assert.deepEqual(generated.project.roomSignalOverrides,edited.roomSignalOverrides,'preserve existing edit data');
@@ -463,7 +463,7 @@ test('containment replans leaking automatic placements inward and exposes covera
   const tiny=planRoomSignal({...p,objects:[{...p.objects[0],width:5,height:5}]}).rooms[0];
   assert.equal(tiny.beacons.length,1);
   assert.match(tiny.warning,/Best-effort/);
-  assert.equal(tiny.outsideLimitExceeded,true);
+  assert.equal(tiny.containmentInfeasible,true);
   assert.equal(tiny.coverage,100);
   assert.equal(generateRoomHeatmap({...p,objects:[{...p.objects[0],width:5,height:5}]}).beaconCount,1);
 });
@@ -478,12 +478,13 @@ test('containment respects the three-beacon budget and selects supported TX powe
   assert.ok(room.beacons.every(b=>b.txPower<=-2));
 });
 
-test('three-beacon planning populates every eligible room and flags impossible containment',()=>{
+test('every eligible room gets a placement and outside conflicts remain flagged',()=>{
   const objects=[{...project.objects[0],id:'large',width:20,height:40},{...project.objects[0],id:'small',x:25,width:5,height:5},{...project.objects[0],id:'kitchen',name:'Kitchen Area',x:35,width:5,height:5}];
   const generated=generateRoomHeatmap({...project,objects});
   assert.deepEqual(generated.plan.rooms.map(r=>r.id),['large','small']);
+  assert.ok(generated.plan.rooms[0].beacons.length>0);
   for(const room of generated.plan.rooms)assert.ok(room.beacons.length>=1&&room.beacons.length<=3);
-  assert.equal(generated.plan.rooms[1].outsideLimitExceeded,true);
+  assert.equal(generated.plan.rooms[1].containmentInfeasible,true);
   assert.match(generated.plan.rooms[1].warning,/Best-effort/);
 });
 
@@ -497,4 +498,56 @@ test('worker computes a single shared plan and floor grid without mutating its i
   assert.deepEqual(output.grids['floor-1'],roomSignalGrid(output.result,'floor-1'));
   assert.ok(output.result.rooms[0].beacons.length<=3);
   assert.throws(()=>computeRoomSignal({...p,widthMeters:0}),/Calibrate/);
+});
+
+test('saved settings from the reverted profile load using the previous IW40 model',()=>{
+  const settings={...IW40_SETTINGS,enabled:true};
+  const expected=planRoomSignal({...project,roomSignalSettings:settings});
+  const restored=planRoomSignal({...project,roomSignalSettings:{...settings,beaconModel:'IW207',interval:1300}});
+  assert.deepEqual(restored,expected);
+});
+
+test('one sufficient -8 dBm beacon wins without hiding an outside-signal conflict',()=>{
+  const p={...project,objects:[{...project.objects[0],width:12,height:12}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,containOutside:true}};
+  const room=planRoomSignal(p).rooms[0];
+  assert.equal(room.beacons.length,1);
+  assert.equal(room.beacons[0].txPower,-8);
+  assert.equal(room.coverage,100);
+  assert.equal(room.outsideLimitExceeded,true);
+  assert.match(room.warning,/Best-effort/);
+});
+test('a manually boosted beacon is retained and redundant weaker ones are removed',()=>{
+  const p={...project,objects:[{...project.objects[0],width:12,height:12}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,containOutside:true}};
+  const room=planRoomSignal(p).rooms[0],central=room.beacons[0];
+  const snapshot={...room,beacons:[{...central,id:'left',x:4,y:6,txPower:-11},{...central,id:'right',x:8,y:6,txPower:-11},{...central,id:'edited',x:6,y:6,txPower:-11}]};
+  const edited=configureRoomBeacon(p,snapshot,2,{txPower:-8,interval:800});
+  const after=planRoomSignal(edited).rooms[0];
+  assert.equal(after.beacons.length,1);
+  assert.equal(after.beacons[0].id,'edited');
+  assert.equal(after.beacons[0].txPower,-8);
+  assert.equal(after.beacons[0].manual,true);
+  assert.equal(after.autoRemoved,2);
+  assert.equal(after.uncovered,0);
+  assert.equal(after.outsideLimitExceeded,true);
+  assert.equal(edited.roomSignalOverrides[room.id].beacons.length,3);
+});
+
+test('strict containment checks the boundary rather than a point half a metre outside',()=>{
+  const polygon=[{x:0,y:0},{x:10,y:0},{x:10,y:10},{x:0,y:10}];
+  const room={polygon,doors:[{x:5,y:0}]},beacon={x:5,y:5,txPower:-8};
+  const settings={...IW40_SETTINGS,useMeasuredCalibration:false,referenceDistance:5,referenceTxPower:-8,referenceRssi:-80};
+  assert.equal(roomOutsideSignal(beacon,room,settings).limitExceeded,false,'0.5 m probe misses the stronger boundary signal');
+  const boundary=roomOutsideSignal(beacon,room,{...settings,containOutside:true});
+  assert.equal(boundary.rssi,-80);
+  assert.equal(boundary.limitExceeded,true,'exactly -80 is rejected outside');
+});
+
+test('background worker plans every differently sized classroom instead of only the largest',async()=>{
+  const {computeRoomSignal}=await import('./roomSignalWorker.js');
+  const sizes=[[5,5],[8,10],[12,12],[20,40]];
+  const p={...project,objects:sizes.map(([width,height],i)=>({...project.objects[0],id:`class-${i}`,name:`LR${i}`,x:i*30,width,height})),roomSignalSettings:{...IW40_SETTINGS,enabled:true,containOutside:true}};
+  const {result}=computeRoomSignal(p);
+  assert.equal(result.rooms.length,4);
+  for(const room of result.rooms){assert.ok(room.beacons.length>=1&&room.beacons.length<=3);assert.ok(room.beacons.every(b=>pointInPolygon(b,room.polygon)));}
+  assert.ok(result.rooms.slice(0,3).every(room=>room.beacons.length===1));
 });

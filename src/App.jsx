@@ -230,7 +230,7 @@ export default function App() {
     const rooms=roomSignal.result.rooms;
     setImportError('');
     // setStatus(`Heatmap ready · ${rooms.reduce((n,r)=>n+r.beacons.length,0)} beacons · ${rooms.filter(r=>r.uncovered>0).length} room(s) with gaps · ${rooms.filter(r=>r.outsideLimitExceeded).length} room(s) with outside signal ≥ −80 dBm`);
-    setStatus(`Heatmap ready · ${rooms.reduce((n,r)=>n+r.beacons.length,0)} beacons`);
+    // setStatus(`Heatmap ready · ${rooms.reduce((n,r)=>n+r.beacons.length,0)} beacons${rooms.some(r=>r.containmentInfeasible)?`· ${rooms.filter(r=>r.uncovered>0).length} room(s) with coverage gaps`:""}`);
   },[roomSignal.result]);
   function editRoomBeacon(room,index,config){
     try{update(configureRoomBeacon(project,room,index,config));setImportError('');if(config?.remove)setRoomBeaconSelection(null);}catch(error){setImportError(error.message);}
