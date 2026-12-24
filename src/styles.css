@@ -336,6 +336,18 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
 .beacon-layout-toggle input:checked + .beacon-layout-switch::after { transform: translateX(14px); }
 .beacon-layout-toggle input:focus-visible + .beacon-layout-switch { outline: 2px solid #0891b2; outline-offset: 3px; }
 
-.room-signal-legend { position:absolute; right:12px; bottom:108px; z-index:2; width:180px; padding:8px 10px; background:rgb(255 255 255 / 94%); border-radius:5px; font-size:10px; color:#334155; pointer-events:none; }
+.room-signal-legend { position:absolute; right:12px; bottom:108px; z-index:2; width:min(300px, calc(100% - 24px)); box-sizing:border-box; padding:0; background:transparent; border:0; border-radius:0; box-shadow:none; font-size:10px; color:#334155; pointer-events:none; }
 .room-signal-colors { height:10px; margin:5px 0; border-radius:3px; }
 .room-signal-scale { display:flex; justify-content:space-between; }
+
+.computation-loader{position:absolute;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(248,250,252,.88);color:#123047;cursor:wait;pointer-events:all}
+.computation-spinner{width:38px;height:38px;border:4px solid #cbd5e1;border-top-color:#0891b2;border-radius:50%;animation:computation-spin .8s linear infinite}
+@keyframes computation-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.computation-spinner{animation:none}}
+
+.room-signal-threshold{position:relative;height:19px;margin-top:7px;font-size:10px}
+.room-signal-threshold span{position:absolute;left:63.6364%;transform:translateX(-50%);white-space:nowrap;font-weight:600}
+.room-signal-colors{position:relative}
+.room-signal-threshold-marker{position:absolute;left:63.6364%;top:-4px;bottom:-4px;border-left:2px solid #0f172a;box-shadow:1px 0 white}
+.room-signal-description{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 7px;line-height:1.5}
+.room-signal-legend small{display:block;font-size:10px;line-height:1.4;color:#475569}

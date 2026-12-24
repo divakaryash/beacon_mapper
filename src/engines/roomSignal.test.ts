@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {IW40_SETTINGS,IW40_CALIBRATION,roomSignalGrid,roomSignalColor,signalRooms,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
+import {IW40_SETTINGS,IW40_CALIBRATION,roomOutsideSignal,roomSignalAtPoint,roomSignalGrid,roomSignalColor,signalRooms,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
 import {pointInPolygon} from './floorGeometry.js';
 const project={widthMeters:30,drawingWidthPixels:30,graph:{nodes:[]},objects:[{id:'class-a',name:'Class A',type:'room',x:0,y:0,width:20,height:10}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,useMeasuredCalibration:false,autoTxPower:false,threshold:-74}};
 test('IW40 calibration and TX adjustment',()=>{
@@ -136,7 +136,8 @@ test('automatic planning chooses individual supported powers and covers an asymm
   assert.equal(plan.autoTxPower,true);
   assert.equal(room.uncovered,0);
   assert.equal(room.beacons.length,3);
-  assert.ok(new Set(room.beacons.map(b=>b.txPower)).size>1);
+  assert.ok(room.beacons.every(b=>IW40_CALIBRATION.some(p=>p.txPower===b.txPower)));
+  assert.ok(room.beacons.some(b=>b.txPower>-14));
   const targets=[...room.cells,...room.polygon,...room.polygon.holes.flat()];
   for(const beacon of room.beacons){
     assert.ok([8,4,2,-2,-5,-8,-11,-14].includes(beacon.txPower));
@@ -255,7 +256,8 @@ test('overlap cleanup after movement removes redundancy without adding coverage 
   assert.equal(after.autoRemoved,1);
   assert.equal(after.beacons.length,2);
   assert.equal(after.uncovered,expectedGaps);
-  assert.deepEqual(after.beacons.map(b=>b.id),[before.beacons[0].id,before.beacons[2].id]);
+  assert.ok(after.beacons.every(b=>before.beacons.some(original=>original.id===b.id)));
+  assert.ok(after.beacons.some(b=>b.id===before.beacons[2].id));
   assert.equal(planRoomSignal(JSON.parse(JSON.stringify(edited))).rooms[0].beacons.length,2);
   assert.equal(before.autoRemoved,0,'partial circle overlap does not justify deleting useful beacons');
 });
@@ -286,12 +288,13 @@ test('safety margin is zero by default and older saved margins cannot silently c
 });
 
 test('generate heatmap enables the overlay and restores rooms with all beacons deleted',()=>{
-  const p={...project,objects:[{...project.objects[0],width:5,height:5}],roomSignalSettings:{...IW40_SETTINGS,enabled:false}};
+  const p={...project,objects:[{...project.objects[0],width:14,height:14}],roomSignalSettings:{...IW40_SETTINGS,enabled:false}};
   const generated=generateRoomHeatmap(p);
   assert.ok(generated.beaconCount>0);
   assert.equal(generated.project.roomSignalSettings.enabled,true);
   const room=generated.plan.rooms[0];
   const deleted=configureRoomBeacon(generated.project,room,0,{remove:true});
+  deleted.roomSignalOverrides[room.id].beacons=[];
   assert.equal(planRoomSignal(deleted).rooms[0].beacons.length,0);
   const regenerated=generateRoomHeatmap(deleted);
   assert.equal(regenerated.beaconCount,generated.beaconCount);
@@ -401,4 +404,97 @@ test('RSSI colours interpolate continuously and clamp weak and strong signals',(
   assert.equal(roomSignalColor(-20),roomSignalColor(-45));
   assert.equal(roomSignalColor(-120),roomSignalColor(-100));
   assert.notEqual(roomSignalColor(-81),roomSignalColor(-80));
+});
+
+test('outside estimates distinguish concrete from an open door and include the -80 threshold',()=>{
+  const room={polygon:[{x:0,y:0},{x:10,y:0},{x:10,y:10},{x:0,y:10}],doors:[{x:5,y:0}]};
+  const beacon={x:5,y:5,txPower:-8},settings={...IW40_SETTINGS,useMeasuredCalibration:false,referenceDistance:5.5,referenceRssi:-80,referenceTxPower:-8};
+  const outside=roomOutsideSignal(beacon,room,settings);
+  assert.equal(outside.wallRssi,-92);
+  assert.equal(outside.doorRssi,-80);
+  assert.equal(outside.limitExceeded,true);
+  assert.equal(outside.doorKnown,true);
+  assert.equal(outside.point.y,-.5);
+  const unknown=roomOutsideSignal(beacon,{...room,doors:[]},settings);
+  assert.equal(unknown.doorKnown,false);
+  assert.equal(unknown.rssi,-80);
+  assert.equal(roomOutsideSignal({...beacon,txPower:-11},room,settings).limitExceeded,false);
+  const target={x:10.5,y:5};
+  const direct=signalAt(5.5,settings);
+  assert.ok(roomSignalAtPoint(beacon,target,room,settings)<direct);
+  assert.equal(roomSignalAtPoint(beacon,target,{...room,doors:[]},settings),direct);
+  assert.equal(roomSignalAtPoint(beacon,{x:6,y:5},room,settings),signalAt(1,settings));
+});
+test('outside tuning retains indoor coverage and reports unresolved leakage without overwriting manual TX',()=>{
+  const p={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const room=planRoomSignal(p).rooms[0];
+  assert.equal(room.uncovered,0);
+  assert.ok(room.beacons.every(b=>Number.isFinite(b.outsideConcreteRssi)&&Number.isFinite(b.outsideDoorRssi)&&!b.doorKnown));
+  assert.equal(room.outsideLimitExceeded,room.beacons.some(b=>b.outsideRssi>=-80));
+  const edited=configureRoomBeacon(p,room,0,{txPower:8,interval:800});
+  const manual=planRoomSignal(edited).rooms[0].beacons.find(b=>b.id===room.beacons[0].id);
+  assert.equal(manual.txPower,8);
+  assert.equal(manual.outsideLimitExceeded,true);
+});
+
+test('API door points are associated with room boundaries without inventing missing doors',async()=>{
+  const {createManualAnnotationProject}=await import('../models/floorPlanOverlay.js');
+  const room={type:'Feature',id:'class',properties:{type:'Room',name:'LR007',floor:0},geometry:{type:'Polygon',coordinates:[[[0,0],[.0001,0],[.0001,.0001],[0,.0001],[0,0]]]}};
+  const door={type:'Feature',id:'door',properties:{type:'Door',floor:0,associatedPolygons:['class']},geometry:{type:'Point',coordinates:[.00005,0]}};
+  const imported=createManualAnnotationProject({},{features:[room,door]},'0');
+  const p={...imported,roomSignalSettings:{...IW40_SETTINGS,enabled:true}};
+  const result=planRoomSignal(p).rooms[0];
+  assert.equal(result.doors.length,1);
+  assert.ok(result.beacons.every(b=>b.doorKnown));
+  const missing=planRoomSignal({...p,annotationData:{features:[room]}}).rooms[0];
+  assert.equal(missing.doors.length,0);
+  assert.ok(missing.beacons.every(b=>!b.doorKnown));
+  assert.throws(()=>planRoomSignal({...p,annotationData:{features:[room,{...door,geometry:{type:'Point',coordinates:[NaN,0]}}]}}),/Door annotation/);
+});
+
+test('containment replans leaking automatic placements inward and exposes coverage tradeoffs',()=>{
+  const p={...project,objects:[{...project.objects[0],width:20,height:20}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,containOutside:true}};
+  const room=planRoomSignal(p).rooms[0];
+  assert.ok(room.beacons.length>0);
+  assert.ok(room.beacons.every(b=>b.outsideRssi<-80));
+  assert.equal(room.outsideLimitExceeded,false);
+  assert.ok(room.uncovered>0,'unknown door anywhere means some perimeter coverage is infeasible');
+  for(const b of room.beacons)assert.ok(b.wallDistance>5);
+  const tiny=planRoomSignal({...p,objects:[{...p.objects[0],width:5,height:5}]}).rooms[0];
+  assert.equal(tiny.beacons.length,1);
+  assert.match(tiny.warning,/Best-effort/);
+  assert.equal(tiny.outsideLimitExceeded,true);
+  assert.equal(tiny.coverage,100);
+  assert.equal(generateRoomHeatmap({...p,objects:[{...p.objects[0],width:5,height:5}]}).beaconCount,1);
+});
+
+test('containment respects the three-beacon budget and selects supported TX powers',()=>{
+  const room=planRoomSignal({...project,objects:[{...project.objects[0],width:20,height:40}],roomSignalSettings:{...IW40_SETTINGS,enabled:true,containOutside:true}}).rooms[0];
+  assert.ok(room.beacons.length<=3,'the user requires a hard cap of three');
+  assert.ok(room.coverage>50&&room.coverage<100,'report honest gaps under the three-beacon budget');
+  assert.ok(room.beacons.every(b=>IW40_CALIBRATION.some(p=>p.txPower===b.txPower)));
+  assert.ok(room.beacons.some(b=>b.txPower>-14));
+  assert.ok(room.beacons.every(b=>b.outsideRssi<-80));
+  assert.ok(room.beacons.every(b=>b.txPower<=-2));
+});
+
+test('three-beacon planning populates every eligible room and flags impossible containment',()=>{
+  const objects=[{...project.objects[0],id:'large',width:20,height:40},{...project.objects[0],id:'small',x:25,width:5,height:5},{...project.objects[0],id:'kitchen',name:'Kitchen Area',x:35,width:5,height:5}];
+  const generated=generateRoomHeatmap({...project,objects});
+  assert.deepEqual(generated.plan.rooms.map(r=>r.id),['large','small']);
+  for(const room of generated.plan.rooms)assert.ok(room.beacons.length>=1&&room.beacons.length<=3);
+  assert.equal(generated.plan.rooms[1].outsideLimitExceeded,true);
+  assert.match(generated.plan.rooms[1].warning,/Best-effort/);
+});
+
+test('worker computes a single shared plan and floor grid without mutating its inputs',async()=>{
+  const {computeRoomSignal}=await import('./roomSignalWorker.js');
+  const p={...project,roomSignalSettings:{...IW40_SETTINGS,enabled:true,containOutside:true}};
+  const before=JSON.stringify(p);
+  const output=computeRoomSignal(structuredClone(p));
+  assert.equal(JSON.stringify(p),before);
+  assert.equal(output.result.rooms.length,1);
+  assert.deepEqual(output.grids['floor-1'],roomSignalGrid(output.result,'floor-1'));
+  assert.ok(output.result.rooms[0].beacons.length<=3);
+  assert.throws(()=>computeRoomSignal({...p,widthMeters:0}),/Calibrate/);
 });

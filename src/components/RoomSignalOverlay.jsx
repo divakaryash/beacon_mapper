@@ -1,12 +1,11 @@
-import React,{useId,useMemo,useRef,useState} from 'react';
-import {planRoomSignal,roomSignalGrid,roomSignalColor,validRoomBeaconPosition} from '../engines/roomSignal.js';
-export default function RoomSignalOverlay({project,onSelect,selection,onEdit,editingDisabled=false}) {
+import React,{useId,useRef,useState} from 'react';
+import {roomSignalColor,validRoomBeaconPosition,roomOutsideSignal} from '../engines/roomSignal.js';
+export default function RoomSignalOverlay({project,onSelect,selection,onEdit,editingDisabled=false,result,grids}) {
   const prefix=useId(),drag=useRef(null),suppressClick=useRef(false);
   const [preview,setPreview]=useState(null);
-  const result=useMemo(()=>{if(!project.roomSignalSettings?.enabled)return null;try{return planRoomSignal({...project,roomSignalSettings:{...project.roomSignalSettings,autoTxPower:true}});}catch{return null;}},[project.objects,project.widthMeters,project.drawingWidthPixels,project.floorAnalysis,project.roomSignalSettings,project.graph,project.annotationData,project.annotationFloor,project.roomSignalOverrides]);
   const floor=project.coverageSettings?.floorId||project.graph.nodes[0]?.floorId||'floor-1';
-  const grid=useMemo(()=>{if(!result)return null;try{return roomSignalGrid(result,floor,preview);}catch(e){return {error:e.message};}},[result,floor,preview]);
-  if(!result || project.temporaryHtmlDemo)return null;
+  const grid=grids?.[floor];
+  if(!result?.rooms || project.temporaryHtmlDemo)return null;
   const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
   const rooms=result.rooms.filter(r=>r.floorId===floor),clipId=`${prefix}-signal-rooms`,smoothId=`${prefix}-signal-smooth`;
   const isSelected=(room,b,index)=>selection?.roomId===room.id && (selection.id ? selection.id===b.id : selection.index===index);
@@ -52,13 +51,21 @@ export default function RoomSignalOverlay({project,onSelect,selection,onEdit,edi
       </g>
     </g>
     {grid?.error&&<text x="12" y="24" fill="#b91c1c" role="alert">{grid.error}</text>}
-    {rooms.map(r=><g key={r.id}>{r.beacons.map((b,i)=>{const p=position(r,b),selected=isSelected(r,b,i);return <g key={b.id} data-room-beacon-id={b.id} pointerEvents="all" tabIndex="0" role="button" style={{cursor:selected?'grab':'pointer',touchAction:'none'}} aria-label={`Edit or move ${r.name} beacon ${i+1}, ${b.manual?'manual':'automatic'} TX power ${b.txPower??result.settings.txPower} dBm`}
+    {rooms.map(r=><g key={r.id}>{r.beacons.map((b,i)=>{const p=position(r,b),selected=isSelected(r,b,i);/* const outside=selected?roomOutsideSignal({...b,x:p.x,y:p.y},r,result.settings):null; */return <g key={b.id} data-room-beacon-id={b.id} pointerEvents="all" tabIndex="0" role="button" style={{cursor:selected?'grab':'pointer',touchAction:'none'}} aria-label={`Edit or move ${r.name} beacon ${i+1}, ${b.manual?'manual':'automatic'} TX power ${b.txPower??result.settings.txPower} dBm`}
       onPointerDown={e=>beginDrag(e,r,b,i)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={()=>{drag.current=null;setPreview(null);}} onLostPointerCapture={()=>{drag.current=null;setPreview(null);}}
       onClick={e=>{e.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}onSelect?.({roomId:r.id,id:b.id,index:i});}}
       onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();onSelect?.({roomId:r.id,id:b.id,index:i});}if(selected&&!editingDisabled&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();e.stopPropagation();onEdit?.(r,i,{remove:true});}}}>
       <circle cx={p.x/scale} cy={p.y/scale} r="6" fill="#ef4444" stroke={p.valid===false?'#dc2626':selected?'#fbbf24':'white'} strokeWidth={selected?3:2}/>
       <text x={p.x/scale} y={p.y/scale-12} textAnchor="middle" fontSize="12" fill="white" stroke="#334155" strokeWidth="2" paintOrder="stroke">{r.name} · {i+1}</text>
-      <title>{`IW40 · ${r.name} · ${b.txPower??result.settings.txPower} dBm TX (${b.manual?'manual override':'automatically selected'}) · ${b.interval??result.settings.interval} ms · estimated radius ${(b.radius??result.radius).toFixed(1)} m · minimum wall clearance ${result.settings.wallClearance} m · click to select, then drag to move${b.outsideRssi!==undefined?` · predicted RSSI 0.5 m beyond nearest wall: ${b.outsideRssi.toFixed(1)} dBm (no wall attenuation)`:''}`}</title>
+      {/*
+      {outside?.point&&<g pointerEvents="none">
+        <line x1={p.x/scale} y1={p.y/scale} x2={outside.point.x/scale} y2={outside.point.y/scale} stroke={outside.limitExceeded?'#dc2626':'#059669'} strokeWidth="1" strokeDasharray="4 3"/>
+        <circle cx={outside.point.x/scale} cy={outside.point.y/scale} r="4" fill={outside.limitExceeded?'#dc2626':'#059669'}/>
+        <text x={outside.point.x/scale+8} y={outside.point.y/scale} fontSize="12" fill={outside.limitExceeded?'#b91c1c':'#047857'} stroke="white" strokeWidth="3" paintOrder="stroke">{outside.rssi.toFixed(1)} dBm outside{!outside.doorKnown?' (door?)':''}</text>
+      </g>}
+      <title>{`IW40 · ${r.name} · ${b.txPower??result.settings.txPower} dBm TX (${b.manual?'manual override':'automatically selected'}) · ${b.interval??result.settings.interval} ms · estimated radius ${(b.radius??result.radius).toFixed(1)} m · minimum wall clearance ${result.settings.wallClearance} m · click to select, then drag to move${b.outsideRssi!==undefined?` · outside estimate at 0.5 m: ${b.outsideRssi.toFixed(1)} dBm; concrete ${b.outsideConcreteRssi.toFixed(1)} dBm; open door ${b.outsideDoorRssi.toFixed(1)} dBm (${b.doorKnown?"door position supplied":"unknown door position, worst case"})`:''}`}</title>
+      */}
+      <title>{`IW40 · ${r.name} · ${b.txPower??result.settings.txPower} dBm TX · ${b.interval??result.settings.interval} ms`}</title>
     </g>;})}</g>)}
   </g>;
 }

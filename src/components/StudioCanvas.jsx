@@ -1,3 +1,4 @@
+import ComputationLoader from './ComputationLoader.jsx';
 import {ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
 import RoomSignalOverlay from "./RoomSignalOverlay.jsx";
 import CoverageSummary from "./CoverageSummary.jsx";
@@ -107,7 +108,7 @@ function FloorPlan({ project, source }) {
   return <image className={`floor-source ${project.floorAnalysis?.method === "aligned-venue-reference" ? "reference-source" : ""}`} href={source} x="0" y="0" width={width} height={height} preserveAspectRatio="none" />;
 }
 
-export default function StudioCanvas({ onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange }) {
+export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange }) {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -485,6 +486,7 @@ const popupHeight = popupLines.length * 16 + 12;
   return (
     <div ref={containerRef} className={`studio-canvas ${project.floorAnalysis ? "reference-canvas" : ""} ${tool === "pan" || spacePressed ? "is-panning" : ""}`}>
 
+      {computationBusy&&<ComputationLoader/>}
       {project.floorAnalysis && <div className="polygon-legend" aria-label="Map colour legend">
         <span><i className="legend-room" />Rooms / shops</span>
         <span>Corridors: navigation paths</span>
@@ -497,12 +499,14 @@ const popupHeight = popupLines.length * 16 + 12;
       </div>}
 
       {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
-{/* 
-      {project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor beacon signal, sampled at each 1 m cell centre; wall attenuation is not modelled.">
-        <span>1 × 1 m · estimated RSSI</span>
-        <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}/>
+
+      {project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor signal at 1 m cell centres. Scenario: 12 dB concrete, open doors 0 dB. Missing door positions use a conservative unattenuated path.">
+        {/* <strong>Estimated signal strength (RSSI)</strong> */}
+        <div className="room-signal-threshold"><span>−80 dBm threshold</span></div>
+        <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}><i className="room-signal-threshold-marker" aria-hidden="true"/></div>
         <div className="room-signal-scale"><span>≥ −45 dBm</span><span>≤ −100 dBm</span></div>
-      </div>} */}
+        <div className="room-signal-description"><span><b>Stronger · ≥ −80 dBm</b>{/* <br/>Yellow → green → cyan → blue */}</span><span><b>Weaker · &lt; −80 dBm</b>{/* <br/>Blue → purple → pale */}</span></div>
+      </div>}
 
       <div className="map-controls">
         <button type="button" onClick={toggleFullscreen}>
@@ -666,7 +670,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           })}
         </g>}
 
-        <RoomSignalOverlay project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
+        <RoomSignalOverlay result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
 
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && beaconView === "model" && project.layers.warnings?.visible && <g pointerEvents="none">
