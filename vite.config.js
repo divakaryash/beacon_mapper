@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: '/beacon-mapper/',
     server: {
+    open: '/beacon-mapper/all',
     host: '0.0.0.0',
     allowedHosts: ['annotation.iwayplus.in'],
   },

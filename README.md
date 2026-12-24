@@ -118,3 +118,12 @@ New planner beacons use sequential IDs (`IW001`, `IW002`, …). Configure **Beac
 ## Reuse generation from another project
 
 Run `npm run api` to start the standalone beacon generation API at `http://127.0.0.1:3001`. `POST /api/v1/generate` accepts annotation JSON, a project, or engine inputs and returns the existing planner's generated beacon data and coverage. See [API.md](API.md) for setup, authentication, CORS and integration examples; [examples/generation-request.json](examples/generation-request.json) is a ready-to-send sample. The existing web app continues to run independently.
+
+## Client links
+
+Run `npm run dev` to start the development server and automatically open `/beacon-mapper/all` in your browser. This launch setting does not redirect shared client links.
+
+`/beacon-mapper/all` keeps the full environment / venue / building workflow. The base `/beacon-mapper/` and invalid paths show “Page doesn’t exist”.
+Share `/beacon-mapper/dev/<encoded venue name>` or `/beacon-mapper/maps/<encoded venue name>` for a client view. Encode the exact API venue name with `encodeURIComponent`, for example `/beacon-mapper/dev/Academic%20Campus`. Matching ignores letter case. The link loads the venue's first building automatically; selecting another building fetches its map in the background. Environment and venue controls are hidden. Floor selection remains available. Client sessions do not restore or overwrite the full workflow's saved local project.
+
+The production web server must serve the app's `index.html` for nested `/beacon-mapper/*` URLs (SPA fallback). These links scope the interface; API authorization remains the API server's responsibility.
