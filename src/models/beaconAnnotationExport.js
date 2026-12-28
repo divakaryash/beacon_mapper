@@ -40,7 +40,7 @@ export function beaconAnnotationExport(project) {
   }
   const added = points.map((f, i) => {
     const beacon = beacons[i], coordinates = f.geometry.coordinates, local = localCoordinate(coordinates);
-    return { id: `beacon-${floor}-${beacon.id}`, ...(buildingId ? { building_ID: buildingId } : {}), geometry: { type: 'Point', coordinates, ...(local ? { coordinnatesLocal: local } : {}) }, properties: { name: beacon.id, centroid: coordinates, level: Number(floor), type: 'Beacon', direction: 'Bidirectional', surface: 'accessible', isForAlign: false, imageLive: true, textLive: true, visibleWaypoint: true, hideElement: false, visible: true, isWalkable: false }, type: 'Feature', ...(template?.createdBy ? { createdBy: template.createdBy } : {}), locked: !!beacon.locked, __v: 0 };
+    return { id: `beacon-${floor}-${beacon.id}`, ...(buildingId ? { building_ID: buildingId } : {}), geometry: { type: 'Point', coordinates, ...(local ? { coordinnatesLocal: local } : {}) }, properties: { name: beacon.name||beacon.id, centroid: coordinates, level: Number(floor), type: 'Beacon', direction: 'Bidirectional', surface: 'accessible', isForAlign: false, imageLive: true, textLive: true, visibleWaypoint: true, hideElement: false, visible: true, isWalkable: false }, type: 'Feature', ...(template?.createdBy ? { createdBy: template.createdBy } : {}), locked: !!beacon.locked, __v: 0 };
   });
   const features = source.filter(f => !(onFloor(f) && f.properties?.type === 'Beacon'));
   if (project.waypointData) {

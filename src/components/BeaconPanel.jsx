@@ -21,13 +21,13 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
 
     {selected && <section className="panel-section" aria-label="Selected beacon properties" aria-live="polite">
 
-      <h3>Beacon {beaconLabel(selected.id)} · properties</h3>
+      <h3>Beacon {beaconLabel(selected)} · properties</h3>
 
       <p>ID: {selected.id}<br />Floor: {selected.floorId}<br />Position: ({selected.worldX.toFixed(2)}, {selected.worldY.toFixed(2)}) m<br />Coverage radius: {selected.coverageRadius} m<br />Status: {selected.enabled === false ? "Disabled" : "Enabled"}{selected.locked ? " · locked" : ""}</p>
 
       <h4>Distances to nearby beacons</h4>
 
-      {neighbors.length ? neighbors.map(b => <p key={b.id}>{b.direction}: Beacon {beaconLabel(b.id)} · <strong>{b.meters.toFixed(2)} m</strong></p>) : <p>No other enabled beacons on this floor.</p>}
+      {neighbors.length ? neighbors.map(b => <p key={b.id}>{b.direction}: Beacon {beaconLabel(b)} · <strong>{b.meters.toFixed(2)} m</strong></p>) : <p>No other enabled beacons on this floor.</p>}
 
       <small>Straight-line distances in metres. Directions follow the map.</small>
 
@@ -92,7 +92,7 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
 
         <p role="status">
 
-          {tool === "beaconInsert" ? "Click near a waypoint line to place a beacon along it." : `Click near a waypoint line for the new location of ${beaconLabel(selection) || "the selected beacon"}.`}
+          {tool === "beaconInsert" ? "Click near a waypoint line to place a beacon along it." : `Click near a waypoint line for the new location of ${beaconLabel(result?.beacons.find(b=>b.id===selection)||selection) || "the selected beacon"}.`}
 
         </p>
 

@@ -1,4 +1,9 @@
-import {exportCanvasPng} from '../models/deploymentExport.js';
+import RoomAnnotationLabels from './RoomAnnotationLabels.jsx';
+import {apiFloorImage,alignApiFloorImage} from '../models/apiFloorPlans.js';
+import {signalRooms} from '../engines/roomSignal.js';
+import {annotationLabelObjects} from '../engines/roomAnnotationClusters.js';
+import {exportCanvasPng,downloadFile} from '../models/deploymentExport.js';
+import {roomBeaconExcel} from '../models/roomBeaconExcel.js';
 import ComputationLoader from './ComputationLoader.jsx';
 import {ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
 import RoomSignalOverlay from "./RoomSignalOverlay.jsx";
@@ -13,7 +18,7 @@ import WaypointCoverageOverlay from "./WaypointCoverageOverlay.jsx";
 import { overlayPoint, overlayTransform, snapFloorPlanOverlay } from "../models/floorPlanOverlay.js";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { boundsOf, moveObject, resizeObject, moveVertex, rotatedPoint, rotationFromCenter } from "../engines/geometry.js";
-import { clientToWorld, fitView, snapPoint, zoomView } from "../engines/coordinates.js";
+import { clientToWorld, fitView, fitImageView, snapPoint, zoomView, rotatedViewport, panView, mapRotation } from "../engines/coordinates.js";
 import { LAYERS, makeObject, visibleAnnotation } from "../models/drawing.js";
 import CoverageOverlay from "./CoverageOverlay.jsx";
 import { analyzeCoverage } from "../engines/coverage.js";
@@ -106,14 +111,49 @@ function FloorPlan({ project, source }) {
   if (!source || project.layers.floorPlan?.visible === false) return null;
   const width = Number(project.drawingWidthPixels) || 1200;
   const height = Number(project.drawingHeightPixels) || 800;
-  return <image className={`floor-source ${project.floorAnalysis?.method === "aligned-venue-reference" ? "reference-source" : ""}`} href={source} x="0" y="0" width={width} height={height} preserveAspectRatio="none" />;
+  return <image className={`floor-source ${project.floorAnalysis?.method === "aligned-venue-reference" ? "reference-source" : ""}`} href={source} x="0" y="0" width={width} height={height} preserveAspectRatio="none" style={{opacity:1}} />;
 }
 
 export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange }) {
   const svgRef = useRef(null);
+  const roomLabelsView=useRef(null);
   const containerRef = useRef(null);
+  const [addingRoomBeacon,setAddingRoomBeacon]=useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [mapError, setMapError] = useState("");
+  const [annotationOpacity,setAnnotationOpacity]=useState(1),[imageState,setImageState]=useState({url:'',status:''});
+  const [rotation,setRotation]=useState(0),rotationRef=useRef(0);
+  const rawApiImage=useMemo(()=>{try{return apiFloorImage(project);}catch(e){return {error:e.message};}},[project.apiMapContext,project.annotationFloor,project.annotationAlignment,project.drawingWidthPixels,project.drawingHeightPixels]);
+  const imageReady=rawApiImage?.url===imageState.url&&imageState.status==='ready';
+  const apiImage=useMemo(()=>imageReady?alignApiFloorImage(rawApiImage,imageState.width,imageState.height):null,[rawApiImage,imageReady,imageState.width,imageState.height]);
+  useEffect(()=>{
+    if(!rawApiImage?.url||(imageState.url===rawApiImage.url&&imageState.status==='ready'))return;
+    let active=true;const image=new Image();
+    setImageState({url:rawApiImage.url,status:'loading'});
+    const timeout=setTimeout(()=>{if(active)setImageState({url:rawApiImage.url,status:'error'});active=false;},30000);
+    image.onload=()=>{clearTimeout(timeout);if(active)setImageState({url:rawApiImage.url,status:'ready',width:image.naturalWidth,height:image.naturalHeight});};
+    image.onerror=()=>{clearTimeout(timeout);if(active)setImageState({url:rawApiImage.url,status:'error'});};
+    image.src=rawApiImage.url;
+    return ()=>{active=false;clearTimeout(timeout);image.onload=null;image.onerror=null;};
+  },[rawApiImage?.url]);
+  const imageFailed=rawApiImage?.url===imageState.url&&imageState.status==='error';
+  useEffect(()=>setAnnotationOpacity(1),[project.annotationFloor,project.apiMapContext?.buildingId]);
+  const fitBoundsRef=useRef(null);
+  const drawingBounds={x:0,y:0,width:Number(project.drawingWidthPixels)||1200,height:Number(project.drawingHeightPixels)||800};
+  const imageBounds=apiImage?.bounds,x=Math.min(0,imageBounds?.x??0),y=Math.min(0,imageBounds?.y??0);
+  fitBoundsRef.current={image:!!apiImage,bounds:{x,y,width:Math.max(drawingBounds.width,imageBounds?imageBounds.x+imageBounds.width:0)-x,height:Math.max(drawingBounds.height,imageBounds?imageBounds.y+imageBounds.height:0)-y}};
+  function fitUploadedImage(bounds,rect){
+    const topItems=containerRef.current.querySelectorAll('.map-controls,.map-status,.beacon-top-actions,.beacon-summary-toolbar');
+    const bottomItems=containerRef.current.querySelectorAll('.polygon-legend,.canvas-hint');
+    const top=Math.min(rect.height*.4,Math.max(0,...[...topItems].map(n=>n.getBoundingClientRect().bottom-rect.top))+12);
+    const bottom=Math.min(rect.height*.25,Math.max(0,...[...bottomItems].map(n=>rect.bottom-n.getBoundingClientRect().top))+12);
+    return fitImageView(bounds,rect.width,rect.height,top,bottom);
+  }
+  const roomLabels=useMemo(()=>{
+    const signalIds=new Set(project.roomSignalSettings?.enabled?signalRooms(project).map(o=>o.id):[]);
+    return annotationLabelObjects(project.objects).filter(o=>!signalIds.has(o.id));
+  },[project.objects,project.roomSignalSettings?.enabled]);
+
   const [exporting,setExporting]=useState(false);
   async function saveScreenshot(){
     setExporting(true);setMapError('');
@@ -122,10 +162,11 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     finally{setExporting(false);}
   }
   useEffect(() => { const changed = () => setFullscreen(document.fullscreenElement === containerRef.current); document.addEventListener("fullscreenchange", changed); return () => document.removeEventListener("fullscreenchange", changed); }, []);
-  useEffect(() => { const observer = new ResizeObserver(() => { const svg = svgRef.current; if (!svg) return; const rect = svg.getBoundingClientRect(), v = viewRef.current; const next = { ...v, height: v.width * rect.height / rect.width }; viewRef.current = next; applyView(next); }); observer.observe(containerRef.current); return () => observer.disconnect(); }, []);
+  useEffect(() => { const observer = new ResizeObserver(() => { const svg = svgRef.current; if (!svg) return; const rect = svg.getBoundingClientRect(), v = viewRef.current; const active=fitBoundsRef.current;const next=active.image?fitUploadedImage(active.bounds,rect):{...v,height:v.width*rect.height/rect.width}; viewRef.current = next; applyView(next); }); observer.observe(containerRef.current); observer.observe(svgRef.current); return () => observer.disconnect(); }, []);
   async function toggleFullscreen() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await containerRef.current.requestFullscreen(); } catch { setMapError("Fullscreen is unavailable in this browser."); } }
   const viewRef = useRef({ x: 0, y: 0, width: 1200, height: 800 });
   const interaction = useRef(null);
+  const suppressPanClick = useRef(false);
   const handlers = useRef();
   const objectDown = useCallback((event, object) => handlers.current.handleObjectDown(event, object), []);
   const [draftPoints, setDraftPoints] = useState([]);
@@ -141,6 +182,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     const background = project.floorPlanPreview || project.file;
     return background && background.type !== "application/pdf" ? URL.createObjectURL(background) : null;
   }, [project.file, project.floorPlanPreview]);
+  const effectiveOpacity=apiImage||source?annotationOpacity:1;
   const selected = project.objects.find((object) => object.id === selectedId);
   const graphNodes = useMemo(() => new Map((project.graph?.nodes || []).map(n => [n.id, n])), [project.graph]);
   const width = Number(project.drawingWidthPixels) || 1200;
@@ -163,10 +205,11 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   useEffect(() => {
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
-    const next = fitView(width, height, rect.width, rect.height);
+    const active=fitBoundsRef.current,box=active.bounds;
+    const next=active.image?fitUploadedImage(box,rect):fitView(box.width,box.height,rect.width,rect.height);if(!active.image){next.x+=box.x;next.y+=box.y;}
     viewRef.current = next;
     applyView(next);
-  }, [width, height, source]);
+  }, [width, height, source,apiImage]);
   useEffect(() => {
     if (!focusLocation || !Number.isFinite(focusLocation.x) || !svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect(), w = Math.min(width, 300), h = w * rect.height / rect.width;
@@ -174,14 +217,36 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   }, [focusLocation]);
   useEffect(() => { const active = interaction.current; if (active?.mode === "beaconMove") svgRef.current.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.removeAttribute("transform"); }, [project.beaconPlan]);
 
+  useEffect(()=>{
+    const svg=svgRef.current;let gesture;
+    const wheel=event=>{if(gesture){event.preventDefault();return;}handlers.current.handleWheel(event);};
+    const start=event=>{event.preventDefault();gesture={angle:rotationRef.current,view:{...viewRef.current},scale:event.scale||1};};
+    const change=event=>{
+      event.preventDefault();if(!gesture)return;
+      const view=gesture.view,center={x:view.x+view.width/2,y:view.y+view.height/2};
+      viewRef.current=zoomView(view,(event.scale||1)/gesture.scale,center);
+      handlers.current.rotateMap(gesture.angle+(event.rotation||0));
+    };
+    const end=()=>{gesture=null;};
+    svg.addEventListener('wheel',wheel,{passive:false});
+    svg.addEventListener('gesturestart',start,{passive:false});svg.addEventListener('gesturechange',change,{passive:false});svg.addEventListener('gestureend',end);
+    return ()=>{svg.removeEventListener('wheel',wheel);svg.removeEventListener('gesturestart',start);svg.removeEventListener('gesturechange',change);svg.removeEventListener('gestureend',end);};
+  },[]);
+
   function applyView(view) {
     svgRef.current?.setAttribute("viewBox", `${view.x} ${view.y} ${view.width} ${view.height}`);
+    svgRef.current?.querySelector('[data-map-world]')?.setAttribute('transform',`rotate(${rotationRef.current} ${view.x+view.width/2} ${view.y+view.height/2})`);
+    roomLabelsView.current?.(rotatedViewport(view,rotationRef.current),svgRef.current?.getBoundingClientRect().width||1200);
     const markerScale = view.width / (svgRef.current?.getBoundingClientRect().width || 1200);
     svgRef.current?.querySelectorAll('[data-beacon-symbol], [data-map-screen-symbol]').forEach(symbol => {
       symbol.setAttribute('transform', `translate(${symbol.dataset.x} ${symbol.dataset.y}) scale(${markerScale})`);
     });
     const popup = svgRef.current?.querySelector('[data-beacon-popup]');
     if (popup) popup.setAttribute('transform', popupTransform(Number(popup.dataset.x), Number(popup.dataset.y), Number(popup.dataset.height)));
+  }
+
+  function rotateMap(angle){
+    rotationRef.current=mapRotation(angle);setRotation(rotationRef.current);applyView(viewRef.current);
   }
 
   function popupTransform(x, y, popupHeight) {
@@ -269,13 +334,16 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
       if (draftPoints.length) setDraftCursor(worldPoint(event));
       return;
     }
+    if(active.mode==='viewRotate'){
+      active.moved ||= Math.abs(event.clientX-active.clientX)>=3;
+      rotateMap(active.angle+(event.clientX-active.clientX)*.5);return;
+    }
     if (active.mode === "pan") {
+      if (!active.moved && Math.hypot(event.clientX-active.clientX,event.clientY-active.clientY)<3) return;
+      active.moved=true;
+      svgRef.current.setPointerCapture(event.pointerId);
       const rect = svgRef.current.getBoundingClientRect();
-      const next = {
-        ...active.view,
-        x: active.view.x - (event.clientX - active.clientX) * active.view.width / rect.width,
-        y: active.view.y - (event.clientY - active.clientY) * active.view.height / rect.height,
-      };
+      const next=panView(active.view,event.clientX-active.clientX,event.clientY-active.clientY,rect.width,rect.height,rotationRef.current);
       viewRef.current = next;
       applyView(next);
       return;
@@ -322,6 +390,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   function handlePointerUp(event) {
     const active = interaction.current;
     if (!active) return;
+    if (["pan","viewRotate"].includes(active.mode)) suppressPanClick.current=!!active.moved;
     if (active.mode.startsWith("overlay")) {
       if (active.currentOverlay !== active.overlay) onOverlayChange(active.currentOverlay);
       setPreviewOverlay(null); interaction.current = null;
@@ -358,17 +427,18 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
 
   function handleWheel(event) {
     event.preventDefault();
+    if(event.altKey){rotateMap(rotationRef.current+(event.deltaX||event.deltaY)*.3);return;}
     const anchor = clientToWorld(event, svgRef.current);
     const factor = Math.exp(-event.deltaY * 0.0015);
     const next = zoomView(viewRef.current, factor, anchor);
-    if (next.width < 80 || next.width > 100_000) return;
     viewRef.current = next;
     applyView(next);
   }
 
   function fit() {
     const rect = svgRef.current.getBoundingClientRect();
-    const next = fitView(width, height, rect.width, rect.height);
+    const box=fitBoundsRef.current.bounds;
+    const next=fitBoundsRef.current.image?fitUploadedImage(box,rect):fitView(box.width,box.height,rect.width,rect.height);if(!fitBoundsRef.current.image){next.x+=box.x;next.y+=box.y;}
     viewRef.current = next;
     applyView(next);
   }
@@ -376,7 +446,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   const displayObjects = previewObject ? project.objects.map((object) => object.id === previewObject.id ? previewObject : object) : project.objects;
   const draftPath = [...draftPoints, ...(draftCursor ? [draftCursor] : [])];
   handlers.current = {
-handleObjectDown, beaconAction: onBeaconAction, nodeDown: (e, node) => {
+handleObjectDown, handleWheel, rotateMap, beaconAction: onBeaconAction, nodeDown: (e, node) => {
       if (spacePressed || e.button === 1 || !["select", "move", "graphConnect"].includes(tool)) return; e.stopPropagation();
       if (tool === "graphConnect" && graphSelection?.kind === "node" && graphSelection.id !== node.id) { onGraphAction("connect", { source: graphSelection.id, target: node.id }); setGraphSelection(null); return; }
       setGraphSelection({ id: node.id, kind: "node" });
@@ -447,11 +517,11 @@ const popupLines = popupBeacon
   ? [
       'Why this beacon is here',
       popupReason,
-      `Beacon ${beaconLabel(popupBeacon.id)} · distances`,
+      `Beacon ${beaconLabel(popupBeacon)} · distances`,
       ...(popupNeighbors.length
         ? popupNeighbors.map(
             b =>
-              `${b.direction}: ${beaconLabel(b.id)} · ${b.meters.toFixed(2)} m`
+              `${b.direction}: ${beaconLabel(b)} · ${b.meters.toFixed(2)} m`
           )
         : ['No nearby beacons on this floor'])
     ]
@@ -483,11 +553,11 @@ const popupHeight = popupLines.length * 16 + 12;
       <circle r={BEACON_DOT_RADIUS} fill={MODEL_BEACON_COLOR} stroke={beaconSelection === b.id ? "#172033" : "white"} strokeWidth={beaconSelection === b.id ? 4 : 2} />
       {beaconView !== "both" && b.locked && <text x={10} y={-10} fontSize="12">L</text>}
       {project.beaconLabelsVisible === true && <text className="beacon-id-label" x={14} y={-12} pointerEvents="none">
-        {beaconLabel(b.id)}
+        {beaconLabel(b)}
       </text>}
       </g>
       <title>
-        {`Beacon ${beaconLabel(b.id)}\n${nearbyBeacons(b, project.beaconPlan.beacons).map(n => `${n.direction}: ${beaconLabel(n.id)} · ${n.meters.toFixed(2)} m`).join("\n")}`}
+        {`Beacon ${beaconLabel(b)}\n${nearbyBeacons(b, project.beaconPlan.beacons).map(n => `${n.direction}: ${beaconLabel(n)} · ${n.meters.toFixed(2)} m`).join("\n")}`}
       </title>
     </g>)}
   </g>), [beaconEditingDisabled, beaconView, comparison, modelBeacons, project.beaconPlan, project.layers, project.beaconLabelsVisible, project.layers.warnings?.visible, tool, spacePressed, beaconSelection, onSelect, setBeaconSelection, warnedBeaconIds]);
@@ -514,13 +584,25 @@ const popupHeight = popupLines.length * 16 + 12;
         <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}><i className="room-signal-threshold-marker" aria-hidden="true"/></div>
         <div className="room-signal-scale"><span>≥ −45 dBm</span><span>≤ −100 dBm</span></div>
         <div className="room-signal-description"><span><b>Stronger · ≥ −80 dBm</b>{/* <br/>Yellow → green → cyan → blue */}</span><span><b>Weaker · &lt; −80 dBm</b>{/* <br/>Blue → purple → pale */}</span></div>
+
+      </div>}
+
+      {project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&<div className="room-signal-actions">
+        <button className="room-signal-add" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length} aria-pressed={addingRoomBeacon} onClick={()=>setAddingRoomBeacon(!addingRoomBeacon)}>{addingRoomBeacon?"Cancel room beacon placement":"Add room beacon"}</button>
+        <button className="room-signal-download" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length||!!roomSignal.result?.error} onClick={()=>{try{downloadFile('room-beacons.xlsx',roomBeaconExcel(roomSignal.result));setMapError('');}catch(error){setMapError(error.message);}}}>Download room beacons Excel</button>
       </div>}
 
       <div className="map-controls">
+        <label className="annotation-opacity-control" title={apiImage||source?'Fade annotations to reveal the aligned floor plan':'A calibrated floor plan is needed to blend layers'}>
+          <output>{Math.round(effectiveOpacity*100)}%</output>
+          <input aria-label="Annotation opacity" type="range" min="0" max="100" step="1" value={effectiveOpacity*100} disabled={!apiImage&&!source} onChange={e=>setAnnotationOpacity(Number(e.target.value)/100)}/>
+          <span>Opacity</span>
+        </label>
+        <button type="button" title="Reset map rotation" onClick={()=>rotateMap(0)}>Reset rotation · {Math.round(rotation)}°</button>
         {/* <button type="button" disabled={computationBusy||exporting} onClick={saveScreenshot}>{exporting?"Saving screenshot…":"Save floor plan PNG"}</button> */}
-        <button type="button" onClick={toggleFullscreen}>
+        {/* <button type="button" onClick={toggleFullscreen}>
           {fullscreen ? "Exit fullscreen" : "Fullscreen"}
-        </button>
+        </button> */}
 
         <label className="beacon-layout-toggle">
           <input
@@ -562,6 +644,8 @@ const popupHeight = popupLines.length * 16 + 12;
         {comparison.error}
       </p>}
 
+      {imageFailed&&<p className="map-status" role="alert">Floor-plan image could not be loaded. Showing the annotation map.</p>}
+      {imageReady&&!apiImage&&<p className="map-status" role="status">Floor-plan calibration does not match this image. Review the floor configuration to enable blending.</p>}
       {mapError && <p className="map-status" role="alert">
         {mapError}
       </p>}
@@ -571,13 +655,27 @@ const popupHeight = popupLines.length * 16 + 12;
       <svg
         ref={svgRef}
         aria-label="Infinite floor planning canvas"
-        onPointerDownCapture={event => { if (!event.target.closest('[data-beacon-id]')) setBeaconSelection(null); }}
+        onPointerDownCapture={event => {
+          suppressPanClick.current=false;
+          if(event.button===2||(event.button===0&&event.altKey)){
+            event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);
+            interaction.current={mode:'viewRotate',clientX:event.clientX,angle:rotationRef.current};return;
+          }
+          if (!event.target.closest('[data-beacon-id]')) setBeaconSelection(null);
+          const pan=spacePressed||event.button===1||(tool==='pan'&&event.button===0&&!addingRoomBeacon&&!event.target.closest('[data-beacon-id], [data-room-beacon-id]'));
+          if(pan){
+            event.preventDefault();event.stopPropagation();
+            interaction.current={mode:'pan',clientX:event.clientX,clientY:event.clientY,view:{...viewRef.current}};
+          }
+        }}
+        onClickCapture={event=>{if(suppressPanClick.current){event.preventDefault();event.stopPropagation();suppressPanClick.current=false;}}}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={event => { if (interaction.current?.mode.startsWith("overlay")) { interaction.current = null; setPreviewOverlay(null); } else handlePointerUp(event); }}
         onDoubleClick={finishPath}
-        onWheel={handleWheel}
+        onContextMenu={event=>event.preventDefault()}
+        onLostPointerCapture={()=>{if(["pan","viewRotate"].includes(interaction.current?.mode))interaction.current=null;}}
       >
 
         <defs>
@@ -601,16 +699,27 @@ const popupHeight = popupLines.length * 16 + 12;
 
         </defs>
 
+        <g data-map-world="true" transform={`rotate(${rotation} ${viewRef.current.x+viewRef.current.width/2} ${viewRef.current.y+viewRef.current.height/2})`}>
         <rect x="-50000" y="-50000" width="100000" height="100000" className="canvas-paper" />
 
         {!project.floorAnalysis && <rect x="-50000" y="-50000" width="100000" height="100000" fill="url(#major-grid)" />}
 
+        {apiImage?.url&&<image key={apiImage.url} data-api-floorplan="true" href={apiImage.url} width={apiImage.width} height={apiImage.height} transform={apiImage.transform||undefined} preserveAspectRatio="xMidYMid meet" pointerEvents="none"/>}
+
+        {overlay && source && project.layers.floorPlan?.visible !== false && <g data-floor-plan-overlay="true" transform={overlayTransform(overlay)}>
+
+          <image className="manual-floor-source" href={source} width={overlay.width} height={overlay.height} preserveAspectRatio="none" opacity={1} pointerEvents="none" />
+
+          {overlayEditing && <rect x="0" y="0" width={overlay.width} height={overlay.height} fill="transparent" stroke="#087f69" vectorEffect="non-scaling-stroke" pointerEvents="all" style={{ cursor: "move" }} onPointerDown={event => handleOverlayDown(event)} />}
+
+
+        </g>}
+
         {!overlay && <FloorPlan project={project} source={source} />}
 
-        {<CoverageOverlay project={displayedCoverage.project} scale={Number(project.widthMeters) / Number(project.drawingWidthPixels)} />}
-
-        <g visibility={overlay?.geojsonVisible === false ? "hidden" : "visible"}>
-
+        <g data-annotation-layer="true" opacity={effectiveOpacity} visibility={overlay?.geojsonVisible === false||effectiveOpacity===0 ? "hidden" : "visible"}>
+          {project.floorAnalysis&&<rect x="-50000" y="-50000" width="100000" height="100000" className="canvas-paper" pointerEvents="none"/>}
+          <CoverageOverlay project={displayedCoverage.project} scale={Number(project.widthMeters) / Number(project.drawingWidthPixels)} />
           {LAYERS.filter((layer) => project.layers[layer.id]?.visible && !["floorPlan", "navigationGraph", "beacons", "navigationBeacons", "disabledBeacons", "warnings", "coverage"].includes(layer.id)).map((layer) => (
             <g key={layer.id} data-layer={layer.id}>
 
@@ -624,15 +733,6 @@ const popupHeight = popupLines.length * 16 + 12;
 
 
         </g>
-
-        {overlay && source && project.layers.floorPlan?.visible !== false && <g data-floor-plan-overlay="true" transform={overlayTransform(overlay)}>
-
-          <image className="manual-floor-source" href={source} width={overlay.width} height={overlay.height} preserveAspectRatio="none" opacity={overlay.opacity} pointerEvents="none" />
-
-          {overlayEditing && <rect x="0" y="0" width={overlay.width} height={overlay.height} fill="transparent" stroke="#087f69" vectorEffect="non-scaling-stroke" pointerEvents="all" style={{ cursor: "move" }} onPointerDown={event => handleOverlayDown(event)} />}
-
-
-        </g>}
 
         {overlayEditing && project.layers.floorPlan?.visible !== false && <g className="selection-box overlay-handles">
 
@@ -650,7 +750,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
 
         {rectDraft && <rect className="drawing-preview" {...rectDraft} />}
 
-        <g visibility={overlay?.geojsonVisible === false ? "hidden" : "visible"}>
+        <g data-waypoint-layer="true">
           {sourceWaypointDrawing}
           {graphDrawing}
         </g>
@@ -679,7 +779,14 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           })}
         </g>}
 
-        <RoomSignalOverlay result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
+        <RoomSignalOverlay annotationOpacity={effectiveOpacity} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
+        <RoomAnnotationLabels opacity={effectiveOpacity} rooms={roomLabels} viewUpdater={roomLabelsView} onSelect={onSelect} onZoomCluster={box=>{
+          const rect=svgRef.current.getBoundingClientRect(),fitted=fitView(box.width,box.height,rect.width,rect.height);
+          const width=Math.max(80,Math.min(fitted.width,viewRef.current.width/2));
+          const center={x:box.x+box.width/2,y:box.y+box.height/2};
+          const next=zoomView({...viewRef.current,x:center.x-viewRef.current.width/2,y:center.y-viewRef.current.height/2},viewRef.current.width/width,center);
+          viewRef.current=next;applyView(next);
+        }}/>
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
 
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && beaconView === "model" && project.layers.warnings?.visible && <g pointerEvents="none">
@@ -713,10 +820,11 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
         <SelectionHandles object={overlayEditing ? null : previewObject || selected} onHandleDown={handleHandleDown} />
 
 
+        </g>
       </svg>
 
       <div className="canvas-hint">
-        {tool === "beaconInsert" ? "Click near a waypoint line to place a beacon · Escape to cancel" : tool === "beaconMove" ? "Choose a beacon, then click near its new waypoint position · Escape to cancel" : overlayEditing ? "Drag image to align · Corners: uniform scale · Round handle: rotate · Wheel: zoom · Space-drag: pan" : "Drag to pan · Wheel to zoom · Fullscreen for a larger view"}
+        {tool === "beaconInsert" ? "Click near a waypoint line to place a beacon · Escape to cancel" : tool === "beaconMove" ? "Choose a beacon, then click near its new waypoint position · Escape to cancel" : overlayEditing ? "Drag image to align · Corners: uniform scale · Round handle: rotate · Wheel: zoom · Space-drag: pan" : "Drag to pan · Wheel/pinch to zoom · Right-drag or Alt-scroll to rotate 360°"}
       </div>
 
 

@@ -127,3 +127,11 @@ Run `npm run dev` to start the development server and automatically open `/beaco
 Share `/beacon-mapper/dev/<encoded venue name>` or `/beacon-mapper/maps/<encoded venue name>` for a client view. Encode the exact API venue name with `encodeURIComponent`, for example `/beacon-mapper/dev/Academic%20Campus`. Matching ignores letter case. The link loads the venue's first building automatically; selecting another building fetches its map in the background. Environment and venue controls are hidden. Floor selection remains available. Client sessions do not restore or overwrite the full workflow's saved local project.
 
 The production web server must serve the app's `index.html` for nested `/beacon-mapper/*` URLs (SPA fallback). These links scope the interface; API authorization remains the API server's responsibility.
+
+## Uploaded floor-plan view
+
+Building imports fetch annotations and `/secured/floor-configs-venue/<venue>` in parallel using the selected environment's configured API key. Floor configs are filtered to the selected building. Floors sort numerically; new building imports select level 0 when available, otherwise a configured Ground floor or the lowest available level. Headers and floor options use the API's building/floor names.
+
+The **Show floor plan** switch loads the selected level's `floorplan` from that environment's `/uploads/` folder. It preserves the image’s native aspect ratio and auto-fits it within the space between the toolbar and bottom legend, including on resize/fullscreen. It hides generated polygon/path geometry while preserving labels and beacon overlays when the geographic corners and native image proportions agree. If alignment cannot be verified, the image is shown without spatial overlays and a notice explains why. Image-load failure restores the annotation map. Switching the toggle does not change placement or calibration.
+
+Crowded annotation-room labels collapse into numbered clusters at overview zoom. Click a cluster (or press Enter/Space) to zoom into it. At closer zoom, room polygons show clipped, shortened names; hover the polygon for the full name. Clustering follows the viewport without rerunning beacon placement. The uploaded-floor-plan control uses the same visible switch style as the other map toggles.

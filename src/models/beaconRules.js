@@ -2,7 +2,7 @@ import { compileFloorGeometry, visibleGeometrySegment } from '../engines/floorGe
 import { annotationFloors } from './annotatedFloor.js';
 import { geometryForProject } from './deployments.js';
 export const BEACON_VIEWS = { model: 'Model beacons', data: 'Annotated data beacons', both: 'Both layouts', differences: 'Differences: missing + extra', missing: 'Missing annotated beacons', extra: 'Extra model beacons' };
-export const beaconLabel = id => /^IW\d+$/.test(id) ? String(Number(id.slice(2))) : id;
+export const beaconLabel = beacon => {const id=typeof beacon==='object'?beacon?.id:beacon;return (typeof beacon==='object'&&beacon?.name)||(/^IW\d+$/.test(id)?String(Number(id.slice(2))):id);};
 export function beaconCountSummary(project) {
   const model = project.beaconPlan?.beacons.length || 0, view = project.beaconView || 'model';
   if (!['data', 'both'].includes(view))
@@ -20,7 +20,7 @@ export function nearbyBeacons(beacon, beacons) {
     const direction = Math.abs(dx) >= Math.abs(dy) ? dx < 0 ? 'Left' : 'Right' : dy < 0 ? 'Front (map up)' : 'Back (map down)';
     const meters = distance(beacon, other);
     if (!nearest.has(direction) || nearest.get(direction).meters > meters)
-      nearest.set(direction, { id: other.id, direction, meters });
+      nearest.set(direction, { id: other.id,name:other.name, direction, meters });
   }
   return [...nearest.values()];
 }

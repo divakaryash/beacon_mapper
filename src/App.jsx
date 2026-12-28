@@ -1,3 +1,5 @@
+import {nameBeacons} from './models/beaconNames.js';
+import {preferredFloor} from './models/apiFloorPlans.js';
 import {clientRoute} from './models/clientRoute.js';
 import {useApiAnnotationImport} from './hooks/useApiAnnotationImport.js';
 import ComputationLoader from './components/ComputationLoader.jsx';
@@ -117,7 +119,7 @@ export default function App() {
       if(project?.annotationData===annotationData){
         floorProjects.current.set(project.annotationFloor,project);
         const next=floorProjects.current.get(floor)||normalizeProject({
-          ...createManualAnnotationProject({},annotationData,floor,waypointData),
+          ...createManualAnnotationProject({apiMapContext:project.apiMapContext},annotationData,floor,waypointData),
           layers:defaultLayers(),gridSize:20,snapToGrid:false
         });
         ++importRequest.current;
@@ -129,16 +131,17 @@ export default function App() {
       setUploadSetup(setup);setAnnotationFloor(floor);setImportError("");
     }catch(error){setImportError(error.message);}
   }
-  function loadAnnotationPayload(payload,importImmediately=false){
+  function loadAnnotationPayload(payload,importImmediately=false,apiMapContext=null){
     const parsed=annotationFloors(payload);
-    const setup=annotationSetup(payload,parsed.floors[0]);
+    const initialFloor=preferredFloor(parsed.floors,apiMapContext?.floorConfigs);
+    const setup=annotationSetup(payload,initialFloor);
     floorProjects.current.clear();setAnnotationData(payload);setWaypointData(null);
-    setAnnotationFloor(parsed.floors[0]);setUploadSetup(setup);setImportMode("annotated");setImportError("");
-    if(importImmediately)return importFloorPlan(pendingMap,{payload,floor:parsed.floors[0],setup});
+    setAnnotationFloor(initialFloor);setUploadSetup(setup);setImportMode("annotated");setImportError("");
+    if(importImmediately)return importFloorPlan(pendingMap,{payload,floor:initialFloor,setup,apiMapContext});
   }
-  const apiSource=useApiAnnotationImport({scope:client?clientLink:null,onLoad:payload=>loadAnnotationPayload(payload,true)});
+  const apiSource=useApiAnnotationImport({scope:client?clientLink:null,onLoad:(payload,context)=>loadAnnotationPayload(payload,true,context)});
   const annotationFields=<section>
-    <ApiAnnotationImport source={apiSource} disabled={importing} floors={annotationData?annotationFloors(annotationData).floors:[]} floor={annotationFloor} onFloorChange={selectAnnotationFloor}/>
+    <ApiAnnotationImport source={apiSource} floorConfigs={project?.apiMapContext?.floorConfigs||[]} disabled={importing} floors={annotationData?annotationFloors(annotationData).floors:[]} floor={annotationFloor} onFloorChange={selectAnnotationFloor}/>
   </section>;
   const [uploadSetup,setUploadSetup]=useState({latitude:"",longitude:"",widthMeters:"",heightMeters:""});
   let uploadReady = false;
@@ -148,9 +151,9 @@ export default function App() {
   const committedRef=useRef(committedProject);committedRef.current=committedProject;
   const planner=useDeploymentPlanner(committedProject,(output,preview,action)=>{
     const current=committedRef.current;if(!current)return;
-    if(action === "htmlDemo") { setHtmlDemo(output.htmlDemo); setShowHtmlDemo(true); setBeaconSelection(null); setPlanningError(""); return; }
+    if(action === "htmlDemo") { setHtmlDemo({...output.htmlDemo,beacons:nameBeacons(output.htmlDemo.beacons,current)}); setShowHtmlDemo(true); setBeaconSelection(null); setPlanningError(""); return; }
     const profile=[...BEACON_PROFILES,...(current.beaconProfiles||[])].find(p=>p.id===output.settings.defaultProfileId);
-    const next={...current,...output.sourceUpdate,beaconPlan:output.plan,coverageAnalysis:output.coverage,planningSettings:output.settings,coverageSettings:{...current.coverageSettings,cellSize:output.settings.cellSize},beaconProfile:profile,autoPlanPending:false,deploymentError:null,placementNeedsReview:!!current.floorAnalysis?.scaleAssumed,layers:action==="generate"?{...current.layers,beacons:{visible:true,locked:false},coverage:{...current.layers.coverage,visible:!current.floorAnalysis}}:current.layers};
+    const next={...current,...output.sourceUpdate,beaconPlan:{...output.plan,beacons:nameBeacons(output.plan.beacons,current)},coverageAnalysis:output.coverage,planningSettings:output.settings,coverageSettings:{...current.coverageSettings,cellSize:output.settings.cellSize},beaconProfile:profile,autoPlanPending:false,deploymentError:null,placementNeedsReview:!!current.floorAnalysis?.scaleAssumed,layers:action==="generate"?{...current.layers,beacons:{visible:true,locked:false},coverage:{...current.layers.coverage,visible:!current.floorAnalysis}}:current.layers};
     setPlanningError("");if(preview)setLiveProject(next);else {setLiveProject(null);history.commit(next);}
   },error=>{setPlanningError(error);setLiveProject(null);if(committedRef.current)history.commit({...committedRef.current,autoPlanPending:false,deploymentError:error});});
   useEffect(()=>setLiveProject(null),[committedProject]);
@@ -291,7 +294,7 @@ export default function App() {
       if(request!==importRequest.current)return;
       let next;
       if(annotated){
-        next=createManualAnnotationProject(imported,data,floor,annotation?null:waypointData);
+        next=createManualAnnotationProject({...imported,apiMapContext:annotation?.apiMapContext},data,floor,annotation?null:waypointData);
       }else{
         imported.drawingHeightPixels=imported.drawingWidthPixels*setup.heightMeters/setup.widthMeters;
         const metersPerPixel=setup.widthMeters/imported.drawingWidthPixels;

@@ -1,3 +1,4 @@
+import {nameRoomBeacons} from '../models/beaconNames.js';
 import {annotationFeatures} from '../models/annotatedFloor.js';
 import {objectPoints, boundsOf, rotatedPoint, polygonArea} from './geometry.js';
 import {pointInPolygon, selfIntersects, segmentProjection} from './floorGeometry.js';
@@ -196,7 +197,8 @@ export function signalRooms(project) {
     return ['room','classroom','lectureroom'].includes(type);
   });
 }
-export function planRoomSignal(project) {
+export function planRoomSignal(project){return nameRoomBeacons(buildRoomSignal(project),project);}
+function buildRoomSignal(project) {
   const {beaconModel,...savedSettings}=project.roomSignalSettings||{};
   const s={...IW40_SETTINGS,...savedSettings,...(beaconModel==='IW207'?{interval:IW40_SETTINGS.interval}:{}),margin:0};
   const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
@@ -420,7 +422,7 @@ function optimizeRoomSignals(project,settings){
       warning='Maximum 3 beacons per room applied to saved placements. Review retained configurations and coverage.';
     }
     if(settings.containOutside && !chosen.length && !warning) warning='No supported TX power can stay below −80 dBm outside this room in the assumed open-door scenario. No automatic beacon placed.';
-    const autoRemoved=removeRedundantRoomBeacons(chosen,targets);
+    const autoRemoved=chosen.some(b=>b.added)?0:removeRedundantRoomBeacons(chosen,targets);
     const beacons=chosen.map(b=>{
       const wallDistance=Math.min(...rings.map(ring=>Math.min(...ring.map((a,i)=>segmentProjection(b,a,ring[(i+1)%ring.length]).distance))));
       const outside=roomOutsideSignal(b,propagationRoom,settings);
@@ -453,7 +455,9 @@ function removeRedundantRoomBeacons(beacons,targets){
 }
 
 export function configureRoomBeacon(project,room,index,config){
-  if(!room?.beacons?.[index]) throw new Error('Select a classroom beacon first.');
+  const adding=config?.add===true;
+  if(adding && (!room?.beacons || room.beacons.length>=3)) throw new Error('Maximum 3 beacons per room.');
+  if(!adding && !room?.beacons?.[index]) throw new Error('Select a classroom beacon first.');
   const moving=!!config?.position,deleting=config?.remove===true;
   if(config && !moving && !deleting && (!IW40_TX_POWERS.includes(config.txPower) || !Number.isFinite(config.interval) || config.interval<=0)) throw new Error('Select a supported TX power and a positive advertising interval.');
   const clearance=project.roomSignalSettings?.wallClearance??IW40_SETTINGS.wallClearance;
@@ -461,9 +465,15 @@ export function configureRoomBeacon(project,room,index,config){
   const overrides={...project.roomSignalOverrides};
   const saved=overrides[room.id];
   if(saved && saved.geometry!==JSON.stringify([room.polygon,...room.polygon.holes])) throw new Error('Classroom geometry changed. Reset this classroom’s saved edits first.');
-  const beacons=room.beacons.map(b=>({id:b.id,x:b.x,y:b.y,txPower:b.txPower,interval:b.interval,manual:!!b.manual,automaticX:b.automaticX??b.x,automaticY:b.automaticY??b.y,automaticTxPower:b.automaticTxPower??b.txPower,automaticInterval:b.automaticInterval??b.interval}));
-  if(deleting) beacons.splice(index,1);
+  const beacons=room.beacons.map(b=>({id:b.id,x:b.x,y:b.y,txPower:b.txPower,interval:b.interval,manual:!!b.manual,added:!!b.added,automaticX:b.automaticX??b.x,automaticY:b.automaticY??b.y,automaticTxPower:b.automaticTxPower??b.txPower,automaticInterval:b.automaticInterval??b.interval}));
+  if(adding){
+    const settings={...IW40_SETTINGS,...project.roomSignalSettings};
+    let number=1;while(beacons.some(b=>b.id===`${room.id}-manual-${number}`))number++;
+    beacons.push({id:`${room.id}-manual-${number}`,...config.position,txPower:settings.txPower,interval:settings.interval,manual:true,added:true});
+  }
+  else if(deleting) beacons.splice(index,1);
   else if(moving) beacons[index]={...beacons[index],x:config.position.x,y:config.position.y,manual:true};
+  else if(!config && beacons[index].added) beacons.splice(index,1);
   else beacons[index]=config ? {...beacons[index],txPower:config.txPower,interval:config.interval,manual:true} : {...beacons[index],x:beacons[index].automaticX,y:beacons[index].automaticY,txPower:beacons[index].automaticTxPower,interval:beacons[index].automaticInterval,manual:false};
   const deleted=deleting || !!saved?.deleted;
   if(deleted || beacons.some(b=>b.manual)) overrides[room.id]={geometry:JSON.stringify([room.polygon,...room.polygon.holes]),beacons,deleted};

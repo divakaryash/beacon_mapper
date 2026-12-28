@@ -1,3 +1,5 @@
+import {outletNamesByFeature} from './outletNames.js';
+import {annotationFeatures} from './annotatedFloor.js';
 import { isVoidArea, beaconGeometryConflict, compileFloorGeometry, selfIntersects } from '../engines/floorGeometry.js';
 import { simplifyContour, straightenPillarNotches } from "../engines/geometry.js";
 export const LAYERS = [
@@ -96,6 +98,14 @@ export function normalizeProject(project) {
   const reference = !!project.floorAnalysis;
   const legacyVoid = object => isVoidArea(object) && object.type !== "restrictedArea" && (object.type !== "voidArea" || object.layerId !== "voidAreas");
   let objects = project.objects?.some(legacyVoid) ? project.objects.map(object => legacyVoid(object) ? { ...object, type: "voidArea", geometryRole: "voidArea", layerId: "voidAreas" } : object) : project.objects || [], floorAnalysis = project.floorAnalysis, updatedContours = false;
+  if(project.annotationData){
+    const features=annotationFeatures(project.annotationData),outletNames=outletNamesByFeature(features);
+    const sourceNames=new Map(features.map(f=>[String(f.id??f._id),f.properties?.name]));
+    objects=objects.map(object=>{
+      const id=String(object.metadata?.sourceId),name=outletNames.get(id);
+      return name&&object.name===sourceNames.get(id)?{...object,name}:object;
+    });
+  }
   if (floorAnalysis?.method === "bounded-raster-topology" && (floorAnalysis.contourVersion || 0) < 2) {
     const { width, height } = floorAnalysis.resolution || {};
     const tolerance = 1.25 * Math.min(project.drawingWidthPixels / width, project.drawingHeightPixels / height);

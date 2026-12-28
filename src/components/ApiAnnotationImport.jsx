@@ -1,6 +1,7 @@
+import {floorLabel} from '../models/apiFloorPlans.js';
 import React from 'react';
 import {IWAY_ENVIRONMENTS} from '../models/iwayApi.js';
-export default function ApiAnnotationImport({disabled,source,floors,floor,onFloorChange}){
+export default function ApiAnnotationImport({disabled,source,floors,floor,floorConfigs=[],onFloorChange}){
   const {environment,buildings,venue,building,busy,error,apiKeyAvailable,client}=source;
   return <section aria-label={client?'Building selection':'API floor plan import'} aria-busy={busy}>
     <h3>{client?'Select building':'1. Load from iway API'}</h3>
@@ -20,7 +21,7 @@ export default function ApiAnnotationImport({disabled,source,floors,floor,onFloo
     </select></label>
     <label>Floor / level<select disabled={disabled||busy||!floors.length} value={floor} onChange={e=>onFloorChange(e.target.value)}>
       {!floors.length&&<option value="">Load annotations to select floor</option>}
-      {floors.map(value=><option key={value} value={value}>Floor {value}</option>)}
+      {floors.map(value=><option key={value} value={value}>{floorLabel(value,floorConfigs)}</option>)}
     </select></label>
     {!client&&<button type="button" disabled={disabled||busy||!apiKeyAvailable||!building} onClick={()=>source.load(building)}>Load annotations</button>}
     {client&&busy&&<p role="status">Loading building…</p>}

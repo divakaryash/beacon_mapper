@@ -551,3 +551,16 @@ test('background worker plans every differently sized classroom instead of only 
   for(const room of result.rooms){assert.ok(room.beacons.length>=1&&room.beacons.length<=3);assert.ok(room.beacons.every(b=>pointInPolygon(b,room.polygon)));}
   assert.ok(result.rooms.slice(0,3).every(room=>room.beacons.length===1));
 });
+
+ test('room beacons can be added, persist through planning and enforce placement limits',()=>{
+  const p={...project,roomSignalSettings:{...project.roomSignalSettings,autoTxPower:true,containOutside:true}};
+  const room={...planRoomSignal(p).rooms[0],beacons:[]};
+  const edited=configureRoomBeacon(p,room,null,{add:true,position:{x:4,y:5}});
+  const restored=planRoomSignal(JSON.parse(JSON.stringify(edited))).rooms[0];
+  assert.equal(restored.beacons.length,1);
+  assert.equal(restored.beacons[0].x,4);
+  assert.equal(restored.beacons[0].manual,true);
+  assert.throws(()=>configureRoomBeacon(p,room,null,{add:true,position:{x:0,y:5}}),/inside its classroom/);
+  assert.throws(()=>configureRoomBeacon(p,{...room,beacons:Array(3).fill(restored.beacons[0])},null,{add:true,position:{x:4,y:5}}),/Maximum 3/);
+  assert.equal(planRoomSignal(configureRoomBeacon(edited,restored,0,{remove:true})).rooms[0].beacons.length,0);
+ });

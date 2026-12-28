@@ -24,7 +24,7 @@ export function deploymentDocument(project) {
   return { schemaVersion: 1, ...(project.annotationAlignment ? { annotationAlignment: project.annotationAlignment } : {}), ...(project.geographicOrigin ? { geographicOrigin: project.geographicOrigin } : {}), name: project.name, exportedAt: new Date().toISOString(), units: "metres", coordinateUnits: { worldX: "metres", worldY: "metres", x: "drawing pixels", y: "drawing pixels", geometry: "drawing pixels; thicknessMeters/widthMeters are metres" }, isRFSimulation: false, planningSettings: project.planningSettings, profiles: [...BEACON_PROFILES, ...(project.beaconProfiles || [])], graph: project.graph, geometry: project.objects, scale: { widthMeters: project.widthMeters, heightMeters: project.heightMeters, drawingWidthPixels: project.drawingWidthPixels, drawingHeightPixels: project.drawingHeightPixels }, deployment: project.beaconPlan, coverage: coverageSummary(project.coverageAnalysis) };
 }
 export function beaconCsv(beacons) {
-  const fields = ["id", "floorId", "type", "profileId", "enabled", "locked", "worldX", "worldY", "installationType", "mountingHeight", "orientation", "coverageRadius", "reliableRadius", "marginalRadius", "edgeId", "edgeOffset", "nodeId", "referenceDistance", "placementStrategy", "placementRole", "installationStatus", "notes"];
+  const fields = ["id", "name", "floorId", "type", "profileId", "enabled", "locked", "worldX", "worldY", "installationType", "mountingHeight", "orientation", "coverageRadius", "reliableRadius", "marginalRadius", "edgeId", "edgeOffset", "nodeId", "referenceDistance", "placementStrategy", "placementRole", "installationStatus", "notes"];
   // Text that spreadsheet software might execute is exported as literal text.
   const cell = value => {
     let text = String(value ?? "");
@@ -88,8 +88,10 @@ export async function exportCanvasPng(svg, floorSize) {
   clone.prepend(style);
   for (const image of clone.querySelectorAll("image")) {
     const href = image.getAttribute("href");
-    if (href?.startsWith("blob:")) {
-      const blob = await (await fetch(href)).blob();
+    if (href?.startsWith("blob:")||/^https?:\/\//i.test(href||'')) {
+      const response=await fetch(href);
+      if(!response.ok)throw new Error("Floor-plan image could not be embedded in the screenshot.");
+      const blob = await response.blob();
       image.setAttribute("href", await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); }));
     }
   }

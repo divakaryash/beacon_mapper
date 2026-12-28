@@ -48,6 +48,7 @@ export function annotationFloors(payload) {
   const floors = [...new Set(features.filter(f => f?.geometry?.type === 'Polygon' && f.properties?.type !== 'Boundary').map(f => String(f.properties?.floor ?? f.properties?.level ?? '0')))];
   if (!floors.length)
     throw new Error('No annotated floor polygons found.');
+  floors.sort((a,b)=>Number(a)-Number(b)||a.localeCompare(b,undefined,{numeric:true}));
   return { features, floors };
 }
 export function waypointRoutes(payload) {

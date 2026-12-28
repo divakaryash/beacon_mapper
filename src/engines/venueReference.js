@@ -1,3 +1,4 @@
+import {outletNamesByFeature} from '../models/outletNames.js';
 import { generateGraphFromWalkablePaths } from './navigationGraph.js';
 import { graphFromWalkableMask } from './floorPlanAnalysis.js';
 import { compileFloorGeometry, geometryConflict, isVoidArea, validGraphIntervals, segmentProjection } from './floorGeometry.js';
@@ -20,6 +21,7 @@ export function analyzeVenueReference(reference, { drawingWidth, drawingHeight, 
   if (!boundary || boundary.length < 3 || boundary.some(p => ![p.x, p.y].every(Number.isFinite)))
     throw new Error('Reference has no usable aligned building boundary.');
   const objects = [{ id: 'reference-boundary', type: 'buildingBoundary', layerId: 'walls', points: boundary, floorId, origin: 'reference' }, { id: 'reference-public-floor', type: 'walkableArea', layerId: 'walkableAreas', points: boundary, floorId, category: 'Public floor', origin: 'reference' }], warnings = [], ids = new Set(), counts = {}, pois = [], paths = [];
+  const outletNames=outletNamesByFeature(reference.features);
   for (const feature of reference.features) {
     const properties = feature.properties || {}, type = properties.type, geometry = feature.geometry;
     if (Number(properties.floor ?? properties.level) !== Number(reference.floor) || type === 'Centroid' || type === 'Boundary')
@@ -29,7 +31,8 @@ export function analyzeVenueReference(reference, { drawingWidth, drawingHeight, 
     ids.add(feature.id);
     if (!geometry || !['Point', 'Polygon', ...(reference.uploaded ? ['LineString', 'MultiLineString'] : [])].includes(geometry.type))
       throw new Error(`Unsupported reference geometry: ${feature.id}`);
-    const metadata = { sourceId: feature.id, sourceType: type, ...(properties.pri != null ? { pri: properties.pri } : {}), ...(properties.priority != null ? { priority: properties.priority } : {}), associatedPolygons: properties.associatedPolygons || [], associatedPoints: properties.associatedPoints || [], entryDirection: properties.entryDirection, ...(reference.uploaded ? { uploadedAnnotation: true } : {}) }, name = properties.outletName ? `${properties.name} · ${properties.outletName}` : properties.name || type;
+    const outletName = outletNames.get(feature.id);
+    const metadata = { sourceId: feature.id, sourceType: type, ...(properties.pri != null ? { pri: properties.pri } : {}), ...(properties.priority != null ? { priority: properties.priority } : {}), associatedPolygons: properties.associatedPolygons || [], associatedPoints: properties.associatedPoints || [], entryDirection: properties.entryDirection, ...(reference.uploaded ? { uploadedAnnotation: true } : {}) }, name = outletName || (properties.outletName ? `${properties.name} · ${properties.outletName}` : properties.name || type);
     if (['LineString', 'MultiLineString'].includes(geometry.type)) {
       if (['Wall', 'Beam'].includes(type))
         continue;

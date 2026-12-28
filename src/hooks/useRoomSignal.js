@@ -1,3 +1,4 @@
+import {nameRoomBeacons} from '../models/beaconNames.js';
 import {useEffect,useMemo,useState} from 'react';
 export function useRoomSignal(project){
   const inputs=useMemo(()=>project?.roomSignalSettings?.enabled?{
@@ -20,5 +21,6 @@ export function useRoomSignal(project){
     return ()=>{active=false;worker?.terminate();};
   },[inputs]);
   const current=inputs&&completed?.inputs===inputs?completed:null;
-  return {busy:!!inputs&&!current,result:current?.error?{error:current.error}:current?.result??null,grids:current?.grids??{}};
+  const result=useMemo(()=>current?.error?{error:current.error}:current?.result?nameRoomBeacons(current.result,project):null,[current?.result,current?.error,project?.beaconPlan,project?.annotationFloor]);
+  return {busy:!!inputs&&!current,result,grids:current?.grids??{}};
 }

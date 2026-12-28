@@ -13,7 +13,7 @@ export default function RoomSignalPanel({project,update,selection,setSelection,r
   return <section className="panel-section" aria-label="Classroom beacon details">
     <h2>Beacon details</h2>
     {selected?<section ref={editorRef} aria-label="Selected classroom beacon configuration">
-      <h3>{selectedRoom.name} · beacon {selectedIndex+1}</h3>
+      <h3>{selectedRoom.name} · beacon {selected.name||selectedIndex+1}</h3>
       <form onSubmit={e=>{e.preventDefault();saveBeacon({txPower:draftPower,interval:Number(draftInterval)});}} onKeyDown={e=>e.stopPropagation()}>
         <label>TX power (dBm)<select value={draftPower} onChange={e=>setDraftPower(Number(e.target.value))}>{IW40_TX_POWERS.map(power=><option key={power} value={power}>{power} dBm</option>)}</select></label>
         <label>RSSI at 3 m (estimated)<output>{signalAt(3,{...result.settings,txPower:selected.txPower}).toFixed(1)} dBm</output></label>
