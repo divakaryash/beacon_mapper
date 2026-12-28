@@ -1,4 +1,4 @@
-import { compileFloorGeometry, visibleGeometrySegment } from '../engines/floorGeometry.js';
+import { compileFloorGeometry, visibleGeometrySegment, beaconGeometryConflict, nearestValidGraphPosition } from '../engines/floorGeometry.js';
 import { annotationFloors } from './annotatedFloor.js';
 import { geometryForProject } from './deployments.js';
 export const BEACON_VIEWS = { model: 'Model beacons', data: 'Annotated data beacons', both: 'Both layouts', differences: 'Differences: missing + extra', missing: 'Missing annotated beacons', extra: 'Extra model beacons' };
@@ -66,8 +66,13 @@ export function annotatedBeaconPositions(project) {
     if (!Number.isFinite(lon) || !Number.isFinite(lat))
       throw new Error('Reference beacon has invalid coordinates.');
     const dx = lon - alignment.origin[0], dy = lat - alignment.origin[1];
-    const worldX = (dx * matrix[0][0] + dy * matrix[1][0] + matrix[2][0]) * project.widthMeters, worldY = (dx * matrix[0][1] + dy * matrix[1][1] + matrix[2][1]) * project.heightMeters;
-    return { id: `annotated-${index + 1}`, sourceId: String(f.id ?? f._id ?? index + 1), label: beaconLabel(String(f.properties.name || index + 1)), floorId, worldX, worldY, x: worldX / scale, y: worldY / scale };
+    let worldX = (dx * matrix[0][0] + dy * matrix[1][0] + matrix[2][0]) * project.widthMeters, worldY = (dx * matrix[0][1] + dy * matrix[1][1] + matrix[2][1]) * project.heightMeters;
+    const sourceId=String(f.id??f._id??index+1),override=project.annotatedBeaconOverrides?.[JSON.stringify([String(project.annotationFloor),sourceId])];
+    if(override){
+      if(![override.worldX,override.worldY].every(Number.isFinite))throw new Error('Annotated beacon edit has invalid coordinates.');
+      worldX=override.worldX;worldY=override.worldY;
+    }
+    return { id: `annotated-${index + 1}`, sourceId, locked:f.locked===true||f.properties.locked===true, label: beaconLabel(String(f.properties.name || index + 1)), floorId, worldX, worldY, x: worldX / scale, y: worldY / scale };
   });
   if (!actual.length)
     throw new Error('No annotated Beacon points found on this floor.');
@@ -106,4 +111,17 @@ export function compareAnnotatedBeacons(project, tolerance = 3) {
   const matchedActual = new Set(matches.values());
   const pairs = [...matches].map(([j, i]) => ({ annotatedId: actual[i].id, modelId: planned[j].id, distance: distance(actual[i], planned[j]) }));
   return { referenceBeacons: actual, modelBeacons: planned, pairs, missingBeacons: actual.filter((_, i) => !matchedActual.has(i)), extraBeacons: planned.filter((_, j) => !matches.has(j)), matched, actual: actual.length, planned: planned.length, accuracy: 100 * 2 * matched / (actual.length + planned.length), recall: 100 * matched / actual.length, precision: planned.length ? 100 * matched / planned.length : 0, meanError: matched ? error / matched : null, tolerance };
+}
+
+export function moveAnnotatedBeacon(project,sourceId,point){
+  if(![point?.x,point?.y].every(Number.isFinite))throw new Error('Enter a finite beacon position.');
+  const beacon=annotatedBeaconPositions(project).find(b=>b.sourceId===sourceId);
+  if(!beacon)throw new Error('Select an annotated beacon on this floor.');
+  if(beacon.locked)throw new Error('Unlock the beacon before moving it.');
+  const geometry=geometryForProject(project),scale=geometry.metersPerPixel,floors=compileFloorGeometry(geometry);
+  const candidate={...beacon,x:point.x,y:point.y,worldX:point.x*scale,worldY:point.y*scale};
+  const moved=project.graph.edges.length?nearestValidGraphPosition(candidate,project.graph,floors):candidate;
+  if(!moved||beaconGeometryConflict({x:moved.worldX,y:moved.worldY},floors.get(beacon.floorId)))throw new Error('No valid installation position on this floor.');
+  const key=JSON.stringify([String(project.annotationFloor),sourceId]);
+  return {...project,annotatedBeaconOverrides:{...project.annotatedBeaconOverrides,[key]:{worldX:moved.worldX,worldY:moved.worldY}}};
 }

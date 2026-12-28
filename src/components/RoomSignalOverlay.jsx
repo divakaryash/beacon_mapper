@@ -18,7 +18,7 @@ export default function RoomSignalOverlay({adding=false,annotationOpacity=1,proj
     if(event.button!==0)return;
     event.currentTarget.focus();
     onSelect?.({roomId:room.id,id:b.id,index});
-    if(editingDisabled || !onEdit || !isSelected(room,b,index))return;
+    if(editingDisabled || !onEdit)return;
     const start=point(event);
     drag.current={room,b,index,start,clientX:event.clientX,clientY:event.clientY};
     event.currentTarget.setPointerCapture(event.pointerId);

@@ -4,7 +4,7 @@ import {pointInPolygon}from'./floorGeometry.js';
 const rooms=Array.from({length:20},(_,i)=>({id:`r${i}`,name:`${i} Consultation Room`,type:'room',x:(i%10)*12,y:Math.floor(i/10)*12,width:10,height:10}));
 test('polygon labels include every venue category independently of classroom signal eligibility',()=>{
  const objects=['Classroom','Outlet','Consultation Room','Department','Washroom','Kitchen','Lift','Corridor','Wall','Step','Steps','Pillar','Pillars','Piller','Pillers',' steps ','PILLARS','Non Walkable','Non Walkables','non-walkable','NON_WALKABLE','NonWalkable','Beam','Beams',' BEAMS ','Green Area','Green Areas',' green area ','GREEN_AREA','green-area','Restricted Area','Restricted Areas',' restricted area ','RESTRICTED_AREA','restricted-area'].map((sourceType,i)=>({...rooms[0],id:String(i),name:sourceType,type:'nonWalkableArea',points:[{x:0,y:0},{x:10,y:0},{x:10,y:10},{x:0,y:10}],metadata:{sourceType}}));
- objects.push({...rooms[0],id:'boundary',type:'buildingBoundary'},{...rooms[0],id:'beacon',type:'poi'});
+ objects.push({...rooms[0],id:'reference-public-floor',type:'walkableArea',name:'Public floor'},{...rooms[0],id:'boundary',type:'buildingBoundary'},{...rooms[0],id:'beacon',type:'poi'});
  const labels=annotationLabelObjects(objects);
  assert.deepEqual(labels.map(o=>o.name),['Classroom','Outlet','Consultation Room','Department','Washroom','Kitchen','Lift','Corridor']);
  assert.deepEqual(roomAnnotationShapes(labels).map(o=>o.name),labels.map(o=>o.name));

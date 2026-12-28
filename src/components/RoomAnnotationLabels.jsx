@@ -17,7 +17,7 @@ export default function RoomAnnotationLabels({rooms,viewUpdater,onZoomCluster,on
       const path=[room.polygon,...room.polygon.holes].map(r=>`M ${r.map(p=>`${p.x},${p.y}`).join(' L ')} Z`).join(' '),clip=`${prefix}-room-${i}`;
       return <g key={room.id} data-annotation-room-id={room.id}>
         <defs><clipPath id={clip}><path d={path} clipRule="evenodd"/></clipPath></defs>
-        <path d={path} fill="transparent" fillRule="evenodd" stroke="#0284c7" strokeWidth={layout.scale} onPointerDown={e=>{e.stopPropagation();onSelect?.(room.id);}}><title>{room.name}</title></path>
+        <path d={path} fill="transparent" fillRule="evenodd" stroke="#0284c7" strokeWidth={layout.scale} pointerEvents="none"><title>{room.name}</title></path>
         <text clipPath={`url(#${clip})`} x={room.point.x} y={room.point.y} dominantBaseline="middle" textAnchor="middle" fontSize={12*layout.scale} fill="#17324d" stroke="white" strokeWidth={3*layout.scale} paintOrder="stroke" pointerEvents="none">{roomLabelText(room.name,room.bounds.width/layout.scale)}</text>
       </g>;
     })}

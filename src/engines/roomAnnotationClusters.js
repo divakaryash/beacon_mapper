@@ -1,7 +1,7 @@
 import {boundsOf,objectPoints,rotatedPoint} from './geometry.js';
 import {pointInPolygon} from './floorGeometry.js';
 export function annotationLabelObjects(objects){
-  return objects.filter(o=>['room','polygon','rectangle','nonWalkableArea','walkableArea','restrictedArea','voidArea'].includes(o.type)&&!/^\s*(?:wall|steps?|pill[ae]rs?|beams?|(?:green|restricted)[\s_-]*areas?|non[\s_-]*walkables?)\s*$/i.test(o.metadata?.sourceType||o.category||''));
+  return objects.filter(o=>o.id!=='reference-public-floor'&&['room','polygon','rectangle','nonWalkableArea','walkableArea','restrictedArea','voidArea'].includes(o.type)&&!/^\s*(?:wall|steps?|pill[ae]rs?|beams?|(?:green|restricted)[\s_-]*areas?|non[\s_-]*walkables?)\s*$/i.test(o.metadata?.sourceType||o.category||''));
 }
 export function roomAnnotationShapes(rooms){
   return rooms.map(room=>{

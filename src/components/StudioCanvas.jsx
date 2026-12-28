@@ -321,6 +321,15 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     interaction.current = { mode: "move", object, start: point, current: point };
   }
 
+  function handleBeaconDown(event,beacon,annotated=false){
+    if(spacePressed||event.button!==0||!['pan','beaconMove','select','move','delete'].includes(tool))return;
+    event.stopPropagation();setBeaconSelection(beacon.id);onSelect(null);
+    if(beaconEditingDisabled||beacon.locked||project.layers.beacons?.locked||(!annotated&&project.layers[beacon.enabled===false?'disabledBeacons':'navigationBeacons']?.locked))return;
+    if(tool==='delete'){if(!annotated)onBeaconAction('delete',beacon);return;}
+    svgRef.current.setPointerCapture(event.pointerId);
+    interaction.current={mode:'beaconMove',beacon,annotated,start:worldPoint(event),clientX:event.clientX,clientY:event.clientY};
+  }
+
   function handleHandleDown(event, mode, handle) {
     event.stopPropagation();
     if (!selected || project.layers[selected.layerId]?.locked) return;
@@ -370,7 +379,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
       element?.setAttribute("transform", `translate(${point.x - active.start.x} ${point.y - active.start.y})`);
       return;
     }
-    if (active.mode === "beaconMove") { active.current = point; svgRef.current.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.setAttribute("transform", `translate(${point.x - active.start.x} ${point.y - active.start.y})`); return; }
+    if (active.mode === "beaconMove") { if(Math.hypot(event.clientX-active.clientX,event.clientY-active.clientY)<3)return; active.current = point; svgRef.current.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.setAttribute("transform", `translate(${point.x - active.start.x} ${point.y - active.start.y})`); return; }
     if (active.mode === "rectangle") {
       setRectDraft({ x: Math.min(active.start.x, point.x), y: Math.min(active.start.y, point.y), width: Math.abs(point.x - active.start.x), height: Math.abs(point.y - active.start.y) });
     } else if (active.mode === "move") {
@@ -397,7 +406,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
       try { svgRef.current.releasePointerCapture(event.pointerId); } catch { /* Capture may already be released. */ }
       return;
     }
-    if (active.mode === "beaconMove" && active.current) { svgRef.current.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.removeAttribute("transform"); onBeaconAction("move", { ...active.beacon, x: active.beacon.x + active.current.x - active.start.x, y: active.beacon.y + active.current.y - active.start.y }); }
+    if (active.mode === "beaconMove" && active.current) { svgRef.current.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.removeAttribute("transform"); onBeaconAction(active.annotated?"moveAnnotated":"move", { ...active.beacon, x: active.beacon.x + active.current.x - active.start.x, y: active.beacon.y + active.current.y - active.start.y }); }
     if (active.mode === "graphMove") {
       svgRef.current.querySelector(`[data-node-id="${active.node.id}"]`)?.removeAttribute("transform");
       if (active.current) onGraphAction("move", { id: active.node.id, x: active.node.x + active.current.x - active.start.x, y: active.node.y + active.current.y - active.start.y });
@@ -446,7 +455,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   const displayObjects = previewObject ? project.objects.map((object) => object.id === previewObject.id ? previewObject : object) : project.objects;
   const draftPath = [...draftPoints, ...(draftCursor ? [draftCursor] : [])];
   handlers.current = {
-handleObjectDown, handleWheel, rotateMap, beaconAction: onBeaconAction, nodeDown: (e, node) => {
+handleObjectDown, handleBeaconDown, handleWheel, rotateMap, beaconAction: onBeaconAction, nodeDown: (e, node) => {
       if (spacePressed || e.button === 1 || !["select", "move", "graphConnect"].includes(tool)) return; e.stopPropagation();
       if (tool === "graphConnect" && graphSelection?.kind === "node" && graphSelection.id !== node.id) { onGraphAction("connect", { source: graphSelection.id, target: node.id }); setGraphSelection(null); return; }
       setGraphSelection({ id: node.id, kind: "node" });
@@ -494,7 +503,7 @@ const a = graphNodes.get(edge.source), b = graphNodes.get(edge.target); if (!a |
   const comparison = useMemo(() => {
     if (!showAnnotatedBeacons) return null;
     try { return compareAnnotatedBeacons(project); } catch (error) { return { error: error.message }; }
-  }, [showAnnotatedBeacons, beaconView, project.annotationData, project.annotationAlignment, project.annotationFloor, project.widthMeters, project.heightMeters, project.drawingWidthPixels, project.graph, project.beaconPlan]);
+  }, [showAnnotatedBeacons, beaconView, project.annotationData, project.annotationAlignment, project.annotationFloor, project.widthMeters, project.heightMeters, project.drawingWidthPixels, project.graph, project.beaconPlan,project.annotatedBeaconOverrides]);
   const modelBeacons = annotatedBeaconsOnly || ['data', 'missing'].includes(beaconView) ? [] : ['differences', 'extra'].includes(beaconView) ? comparison?.extraBeacons || [] : project.beaconPlan?.beacons || [];
   const popupBeacon = project.layers.beacons?.visible ? modelBeacons.find(b => b.id === beaconSelection && project.layers[b.enabled === false ? "disabledBeacons" : "navigationBeacons"]?.visible !== false) : null;
   
@@ -547,7 +556,7 @@ const popupHeight = popupLines.length * 16 + 12;
   ), [modelBeacons, referenceBeacons, project.layers]);
   const warnedBeaconIds = new Set((project.beaconPlan?.warnings || []).flatMap(w => [w.beaconId, ...(w.beaconIds || [])]).filter(Boolean));
   const beaconDrawing = useMemo(() => (project.layers.beacons?.visible && <g className="beacon-layer">
-    {modelBeacons.filter(b => project.layers[b.enabled === false ? "disabledBeacons" : "navigationBeacons"]?.visible !== false).map(b => <g key={b.id} data-beacon-id={b.id} opacity={b.enabled === false ? .4 : 1} onPointerDown={e => { if (spacePressed || e.button !== 0 || !["pan", "beaconMove", "select", "move", "delete"].includes(tool)) return; e.stopPropagation(); setBeaconSelection(b.id); onSelect(null); if (beaconSelection !== b.id || beaconEditingDisabled) return; if (b.locked || project.layers.beacons.locked || project.layers[b.enabled === false ? "disabledBeacons" : "navigationBeacons"]?.locked) return; if (tool === "delete") { handlers.current.beaconAction("delete", b); return; } svgRef.current.setPointerCapture(e.pointerId); interaction.current = { mode: "beaconMove", beacon: b, start: worldPoint(e) }; }}>
+    {modelBeacons.filter(b => project.layers[b.enabled === false ? "disabledBeacons" : "navigationBeacons"]?.visible !== false).map(b => <g key={b.id} data-beacon-id={b.id} opacity={b.enabled === false ? .4 : 1} onPointerDown={e=>handlers.current.handleBeaconDown(e,b)}>
       <g data-beacon-symbol="true" data-x={b.x} data-y={b.y} transform={`translate(${b.x} ${b.y}) scale(${viewRef.current.width / (svgRef.current?.getBoundingClientRect().width || 1200)})`}>
       {beaconView !== "both" && project.layers.warnings?.visible && warnedBeaconIds.has(b.id) && <circle r={12} fill="none" stroke="#dc2626" strokeWidth={2.5} />}
       <circle r={BEACON_DOT_RADIUS} fill={MODEL_BEACON_COLOR} stroke={beaconSelection === b.id ? "#172033" : "white"} strokeWidth={beaconSelection === b.id ? 4 : 2} />
@@ -755,31 +764,6 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           {graphDrawing}
         </g>
 
-        {beaconDrawing}
-
-        {project.layers.beacons?.visible && <g className="annotated-beacons" aria-label="Annotated beacon comparison">
-          {referenceBeacons.map(b => {
-            const missing = beaconView !== 'data' && missingIds.has(b.id);
-            const color = ANNOTATED_BEACON_COLOR;
-            const radius = overlappingAnnotations.has(b.id) ? OVERLAPPING_ANNOTATION_RADIUS : BEACON_DOT_RADIUS;
-            return <g key={b.id} data-reference-beacon-id={b.sourceId} onPointerDown={e => e.stopPropagation()}>
-
-              <circle cx={b.x} cy={b.y} r={radius} fill={color} stroke="white" strokeWidth={overlappingAnnotations.has(b.id) ? 1 : 2} />
-
-              {project.beaconLabelsVisible === true && <text x={b.x + 14} y={b.y + 20} fill={color} fontSize="13" pointerEvents="none">
-                {b.label}
-              </text>}
-
-              <title>
-                {`Annotated beacon ${b.label} · ${missing ? 'No model match within 3 m' : 'Imported position (read only)'}\n${nearbyBeacons(b, comparison.referenceBeacons).map(n => `${n.direction}: ${comparison.referenceBeacons.find(p => p.id === n.id)?.label} · ${n.meters.toFixed(2)} m`).join('\n')}\nSource ID: ${b.sourceId}`}
-              </title>
-
-
-            </g>;
-          })}
-        </g>}
-
-        <RoomSignalOverlay annotationOpacity={effectiveOpacity} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
         <RoomAnnotationLabels opacity={effectiveOpacity} rooms={roomLabels} viewUpdater={roomLabelsView} onSelect={onSelect} onZoomCluster={box=>{
           const rect=svgRef.current.getBoundingClientRect(),fitted=fitView(box.width,box.height,rect.width,rect.height);
           const width=Math.max(80,Math.min(fitted.width,viewRef.current.width/2));
@@ -787,6 +771,34 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           const next=zoomView({...viewRef.current,x:center.x-viewRef.current.width/2,y:center.y-viewRef.current.height/2},viewRef.current.width/width,center);
           viewRef.current=next;applyView(next);
         }}/>
+
+        {beaconDrawing}
+
+        {project.layers.beacons?.visible && <g className="annotated-beacons" aria-label="Annotated beacon comparison">
+          {referenceBeacons.map(b => {
+            const missing = beaconView !== 'data' && missingIds.has(b.id);
+            const color = ANNOTATED_BEACON_COLOR;
+            const radius = overlappingAnnotations.has(b.id) ? OVERLAPPING_ANNOTATION_RADIUS : BEACON_DOT_RADIUS;
+            return <g key={b.id} data-beacon-id={b.id} data-reference-beacon-id={b.sourceId} onPointerDown={e=>handleBeaconDown(e,b,true)}>
+              <g data-beacon-symbol="true" data-x={b.x} data-y={b.y} transform={`translate(${b.x} ${b.y}) scale(${viewRef.current.width/(svgRef.current?.getBoundingClientRect().width||1200)})`}>
+
+              <circle cx={0} cy={0} r={radius} fill={color} stroke="white" strokeWidth={beaconSelection===b.id?4:overlappingAnnotations.has(b.id)?1:2} />
+
+              {project.beaconLabelsVisible === true && <text x={14} y={20} fill={color} fontSize="13" pointerEvents="none">
+                {b.label}
+              </text>}
+
+              <title>
+                {`Annotated beacon ${b.label} · ${missing ? 'No model match within 3 m' : 'Imported annotated position'}\n${nearbyBeacons(b, comparison.referenceBeacons).map(n => `${n.direction}: ${comparison.referenceBeacons.find(p => p.id === n.id)?.label} · ${n.meters.toFixed(2)} m`).join('\n')}\nSource ID: ${b.sourceId}`}
+              </title>
+              </g>
+
+
+            </g>;
+          })}
+        </g>}
+
+        <RoomSignalOverlay annotationOpacity={effectiveOpacity} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
 
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && beaconView === "model" && project.layers.warnings?.visible && <g pointerEvents="none">
@@ -823,9 +835,9 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
         </g>
       </svg>
 
-      <div className="canvas-hint">
+      {/* <div className="canvas-hint">
         {tool === "beaconInsert" ? "Click near a waypoint line to place a beacon · Escape to cancel" : tool === "beaconMove" ? "Choose a beacon, then click near its new waypoint position · Escape to cancel" : overlayEditing ? "Drag image to align · Corners: uniform scale · Round handle: rotate · Wheel: zoom · Space-drag: pan" : "Drag to pan · Wheel/pinch to zoom · Right-drag or Alt-scroll to rotate 360°"}
-      </div>
+      </div> */}
 
 
     </div>
