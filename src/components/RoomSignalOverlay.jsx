@@ -1,6 +1,7 @@
 import {clientToWorld} from '../engines/coordinates.js';
-import React,{useId,useRef,useState} from 'react';
-import {roomSignalColor,validRoomBeaconPosition,roomOutsideSignal} from '../engines/roomSignal.js';
+import React,{memo,useEffect,useId,useMemo,useRef,useState} from 'react';
+import {validRoomBeaconPosition,roomOutsideSignal} from '../engines/roomSignal.js';
+import { heatmapRasterTiles } from '../engines/heatmapRaster.js';
 export default function RoomSignalOverlay({adding=false,project,onSelect,selection,onEdit,editingDisabled=false,result,grids}) {
   const drag=useRef(null),suppressClick=useRef(false);
   const [preview,setPreview]=useState(null);
@@ -61,22 +62,101 @@ export default function RoomSignalOverlay({adding=false,project,onSelect,selecti
   </g>;
 }
 
-export function RoomSignalHeatmap({project,result,grids,annotationOpacity=1}){
-  const prefix=useId();
-  if(!result?.rooms||project.temporaryHtmlDemo)return null;
-  const floor=project.coverageSettings?.floorId||project.graph.nodes[0]?.floorId||'floor-1',grid=grids?.[floor];
-  const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
-  const rooms=result.rooms.filter(r=>r.floorId===floor),clipId=`${prefix}-signal-rooms`,smoothId=`${prefix}-signal-smooth`;
-  return <g pointerEvents="none" aria-label="Estimated classroom RSSI heatmap on a 1 by 1 metre grid">
-    <defs>
-      <filter id={smoothId} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
-        <feGaussianBlur stdDeviation={.45/scale} edgeMode="duplicate"/>
-      </filter>
-      <clipPath id={clipId}>{rooms.map(r=><path key={r.id} fillRule="evenodd" clipRule="evenodd" d={[r.polygon,...r.polygon.holes].map(ring=>`M ${ring.map(p=>`${p.x/scale},${p.y/scale}`).join(' L ')} Z`).join(' ')}/>)}</clipPath></defs>
-    <g clipPath={`url(#${clipId})`} opacity={.7*annotationOpacity} aria-label="Strongest predicted same-floor beacon signal">
-      <g filter={`url(#${smoothId})`} shapeRendering="crispEdges">
-      {grid?.cells?.map(c=><rect key={`${c.column}:${c.row}`} data-signal-cell={`${c.column}:${c.row}`} data-rssi={Number.isFinite(c.rssi)?c.rssi.toFixed(1):'none'} x={c.column/scale} y={c.row/scale} width={1/scale} height={1/scale} fill={roomSignalColor(c.rssi)}/>)}
-      </g>
-    </g>
-  </g>;
-}
+export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, result, grids, annotationOpacity = 1 }) {
+    const prefix = useId();
+    const floor = project.coverageSettings?.floorId || project.graph.nodes[0]?.floorId || 'floor-1';
+    const grid = grids?.[floor];
+    const tiles = useMemo(() => heatmapRasterTiles(grid?.cells || []), [grid]);
+    const [raster, setRaster] = useState(null);
+
+    useEffect(() => {
+        let active = true;
+        let pendingImage;
+        let pendingUrl;
+
+        async function rasterize() {
+            const images = [];
+            for (const tile of tiles) {
+                if (!active) return;
+                const canvas = document.createElement('canvas');
+                canvas.width = tile.pixelWidth;
+                canvas.height = tile.pixelHeight;
+                const context = canvas.getContext('2d');
+                if (!context) return;
+
+                const image = new Image();
+                pendingImage = image;
+                pendingUrl = URL.createObjectURL(new Blob([tile.svg], { type: 'image/svg+xml' }));
+                try {
+                    await new Promise((resolve, reject) => {
+                        image.onload = resolve;
+                        image.onerror = reject;
+                        image.src = pendingUrl;
+                    });
+                    if (!active) return;
+                    context.drawImage(image, 0, 0);
+                    images.push({
+                        key: tile.key, x: tile.x, y: tile.y, width: tile.width, height: tile.height,
+                        href: canvas.toDataURL('image/png'),
+                    });
+                } finally {
+                    URL.revokeObjectURL(pendingUrl);
+                    pendingUrl = null;
+                    pendingImage = null;
+                }
+            }
+            if (active) setRaster({ grid, images });
+        }
+
+        // Keep the vector rendering as a fallback if image decoding or canvas is unavailable.
+        rasterize().catch(() => {});
+        return () => {
+            active = false;
+            if (pendingImage) {
+                pendingImage.onload = pendingImage.onerror = null;
+                pendingImage.src = '';
+            }
+            if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+        };
+    }, [grid, tiles]);
+
+    if (!result?.rooms || project.temporaryHtmlDemo) return null;
+    const scale = Number(project.widthMeters) / Number(project.drawingWidthPixels);
+    const rooms = result.rooms.filter(room => room.floorId === floor);
+    const clipId = `${prefix}-signal-rooms`;
+    const smoothId = `${prefix}-signal-smooth`;
+    const images = raster?.grid === grid ? raster.images : null;
+
+    return <g pointerEvents="none" aria-label="Estimated classroom RSSI heatmap on a 1 by 1 metre grid">
+        <defs>
+            {!images && <filter id={smoothId} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+                <feGaussianBlur stdDeviation={.45 / scale} edgeMode="duplicate" />
+            </filter>}
+            <clipPath id={clipId}>
+                {rooms.map(room => <path key={room.id} fillRule="evenodd" clipRule="evenodd" d={
+                    [room.polygon, ...room.polygon.holes].map(ring =>
+                        `M ${ring.map(point => `${point.x / scale},${point.y / scale}`).join(' L ')} Z`
+                    ).join(' ')
+                } />)}
+            </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`} opacity={.7 * annotationOpacity} aria-label="Strongest predicted same-floor beacon signal">
+            {images ? images.map(tile => <image
+                key={tile.key}
+                data-signal-tile={tile.key}
+                href={tile.href}
+                x={tile.x / scale}
+                y={tile.y / scale}
+                width={tile.width / scale}
+                height={tile.height / scale}
+                preserveAspectRatio="none"
+            />) : <g filter={`url(#${smoothId})`} shapeRendering="crispEdges">
+                <g transform={`scale(${1 / scale})`}>
+                    {tiles.map(tile => <g key={tile.key}>
+                        {tile.paths.map(({ color, path }) => <path key={color} fill={color} d={path} />)}
+                    </g>)}
+                </g>
+            </g>}
+        </g>
+    </g>;
+});

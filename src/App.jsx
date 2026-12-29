@@ -104,6 +104,23 @@ export default function App() {
   const [route, setRoute] = useState(null);
   const [beaconSelection,setBeaconSelection]=useState(null);
   const [roomBeaconSelection,setRoomBeaconSelection]=useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    setSettingsOpen(false);
+  }, [project?.annotationFloor, project?.apiMapContext?.buildingId]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+
+    const dismiss = event => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [settingsOpen]);
+
   useEffect(()=>setRoomBeaconSelection(null),[project?.annotationFloor,project?.annotationData]);
   const [importError, setImportError] = useState("");
   useEffect(()=>{
@@ -344,12 +361,37 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="app-header">
+        <button
+          type="button"
+          className="mobile-settings-button"
+          aria-controls="planner-settings"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen(!settingsOpen)}
+        >
+          {settingsOpen ? "Close" : beaconSelection || roomBeaconSelection ? "Beacon details" : "Settings"}
+        </button>
         <div><p className="eyebrow">Indoor Navigation Planning Studio</p><h1>{project.name || "Untitled floor"}</h1></div>
         <div className="project-stats"><span>{projectStats.rooms} rooms</span><span>{projectStats.pois} POIs</span><span>{projectStats.objects} objects</span>{(project.beaconPlan||project.annotationData)&&<span>{beaconCountSummary(project)}</span>}</div>
         <div className="header-actions"><button type="button" disabled={!history.canUndo} onClick={history.undo}>Undo</button><button type="button" disabled={!history.canRedo} onClick={history.redo}>Redo</button><span className="status">{status}</span></div>
       </header>
 
-      <aside className="left-panel">
+      {settingsOpen && (
+        <button
+          type="button"
+          className="settings-backdrop"
+          aria-label="Close settings"
+          onClick={() => setSettingsOpen(false)}
+        />
+      )}
+
+      <aside id="planner-settings" className={`left-panel${settingsOpen ? " is-open" : ""}`}>
+        <button
+          type="button"
+          className="mobile-panel-close"
+          onClick={() => setSettingsOpen(false)}
+        >
+          Back to map
+        </button>
         {importing&&<p role="status">Importing floor plan…</p>}
         <section className="panel-section">
           <div className="section-title"><h2>Floor plan</h2><span>{formatScale(scale)}</span></div>
@@ -357,7 +399,10 @@ export default function App() {
           {importError && <p role="alert">{importError}</p>}
           {tool === "poi" && <label>POI type<select value={poiCategory} onChange={(event) => setPoiCategory(event.target.value)}>{POI_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>}
         </section>
-        <BeaconPanel project={project} tool={tool} update={update} setTool={setTool} selection={beaconSelection} setSelection={setBeaconSelection} planner={planner} error={planningError} focus={location=>setFocusLocation({...location,request:Date.now()})}/>
+        <BeaconPanel project={project} tool={tool} update={update} setTool={nextTool => {
+          setTool(nextTool);
+          if (["beaconInsert", "beaconMove"].includes(nextTool)) setSettingsOpen(false);
+        }} selection={beaconSelection} setSelection={setBeaconSelection} planner={planner} error={planningError} focus={location=>setFocusLocation({...location,request:Date.now()})}/>
         {!beaconSelection&&<RoomSignalPanel result={roomSignal.result} project={project} update={update} selection={roomBeaconSelection} setSelection={setRoomBeaconSelection} />}
         <LayersPanel project={project} update={update} />
         {!client&&<button className="reset" type="button" onClick={reset}>Clear local project</button>}

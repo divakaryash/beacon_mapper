@@ -43,3 +43,34 @@ export function panView(view,dx,dy,pixelWidth,pixelHeight,angle=0){
   return {...view,x:view.x-delta.x,y:view.y-delta.y};
 }
 export function mapRotation(angle){return ((angle%360)+360)%360;}
+
+export function viewportToWorld(point, view, viewport, angle = 0) {
+    const center = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
+    return rotatedPoint({
+        x: view.x + (point.clientX - viewport.left) * view.width / viewport.width,
+        y: view.y + (point.clientY - viewport.top) * view.height / viewport.height,
+    }, center, -angle);
+}
+
+export function resizeView(view, viewport) {
+    const height = view.width * viewport.height / viewport.width;
+    return { ...view, y: view.y + (view.height - height) / 2, height };
+}
+
+export function gestureView(view, anchor, center, viewport, zoomFactor, angle) {
+    const next = zoomView(view, zoomFactor, anchor);
+    const offset = rotatedPoint(
+        {
+            x: (center.x - viewport.left - viewport.width / 2) * next.width / viewport.width,
+            y: (center.y - viewport.top - viewport.height / 2) * next.height / viewport.height,
+        },
+        { x: 0, y: 0 },
+        -angle
+    );
+
+    return {
+        ...next,
+        x: anchor.x - offset.x - next.width / 2,
+        y: anchor.y - offset.y - next.height / 2,
+    };
+}

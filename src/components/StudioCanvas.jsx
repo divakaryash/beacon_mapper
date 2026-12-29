@@ -15,9 +15,10 @@ import { sourceWaypointGraph } from "../models/sourceWaypoints.js";
 import { beaconCountSummary, beaconLabel, nearbyBeacons, compareAnnotatedBeacons } from "../models/beaconRules.js";
 import WaypointCoverageOverlay from "./WaypointCoverageOverlay.jsx";
 import { overlayPoint, overlayTransform, snapFloorPlanOverlay } from "../models/floorPlanOverlay.js";
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { boundsOf, moveObject, resizeObject, moveVertex, rotatedPoint, rotationFromCenter } from "../engines/geometry.js";
-import { clientToWorld, fitView, fitImageView, snapPoint, zoomView, rotatedViewport, panView, mapRotation } from "../engines/coordinates.js";
+import { clientToWorld, fitView, fitImageView, snapPoint, zoomView, rotatedViewport, panView, mapRotation, gestureView, viewportToWorld, resizeView } from "../engines/coordinates.js";
+import { mapObjectBounds, containsViewport, paddedViewport, intersectsViewport, scheduleMapPaint } from '../engines/mapRendering.js';
 import { LAYERS, makeObject, visibleAnnotation } from "../models/drawing.js";
 import CoverageOverlay from "./CoverageOverlay.jsx";
 import { analyzeCoverage } from "../engines/coverage.js";
@@ -78,6 +79,42 @@ const ObjectShape = memo(function ObjectShape({ object, color, selected, onPoint
   );
 });
 
+const AnnotationObjects = memo(function AnnotationObjects({ objects, layers, selectedId, onPointerDown, viewUpdater, renderAll }) {
+  const retainedView = useRef(null);
+  const [viewport, setViewport] = useState(null);
+  const entries = useMemo(() => objects.filter(visibleAnnotation).map(object => ({
+    object,
+    bounds: ['poi', 'text'].includes(object.type) ? null : mapObjectBounds(object),
+  })), [objects]);
+
+  useLayoutEffect(() => {
+    const update = view => {
+      const retained = retainedView.current;
+      if (containsViewport(retained, view) && retained.width <= view.width * 4 && retained.height <= view.height * 4) return;
+      retainedView.current = paddedViewport(view);
+      setViewport(retainedView.current);
+    };
+    viewUpdater.current = update;
+    return () => {
+      if (viewUpdater.current === update) viewUpdater.current = null;
+    };
+  }, [viewUpdater]);
+
+  const visible = useMemo(() => entries.filter(({ object, bounds }) =>
+    renderAll || !viewport || !bounds || object.id === selectedId || intersectsViewport(bounds, viewport)
+  ), [entries, viewport, selectedId, renderAll]);
+
+  return LAYERS.filter(layer => layers[layer.id]?.visible && ![
+    'floorPlan', 'navigationGraph', 'beacons', 'navigationBeacons', 'disabledBeacons', 'warnings', 'coverage',
+  ].includes(layer.id)).map(layer => (
+    <g key={layer.id} data-layer={layer.id}>
+      {visible.filter(({ object }) => object.layerId === layer.id).map(({ object }) => (
+        <ObjectShape key={object.id} object={object} color={layer.color} selected={object.id === selectedId} onPointerDown={onPointerDown} />
+      ))}
+    </g>
+  ));
+});
+
 function SelectionHandles({ object, onHandleDown }) {
   if (!object || object.type === "poi" || object.type === "text") return null;
   const bounds = boundsOf(object);
@@ -116,12 +153,21 @@ function FloorPlan({ project, source }) {
 export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange }) {
   const svgRef = useRef(null);
   const roomLabelsView=useRef(null);
+  const annotationObjectsView = useRef(null);
   const containerRef = useRef(null);
   const [addingRoomBeacon,setAddingRoomBeacon]=useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [mapToolsOpen, setMapToolsOpen] = useState(false);
+  const touchPointers = useRef(new Map());
   const [mapError, setMapError] = useState("");
   const [annotationOpacity,setAnnotationOpacity]=useState(1),[imageState,setImageState]=useState({url:'',status:''});
-  const [rotation,setRotation]=useState(0),rotationRef=useRef(0);
+  const rotationRef = useRef(0);
+  const cameraAnimation = useRef(null);
+  const lastMarkerScale = useRef(null);
+  const viewportRect = useRef(null);
+  const mapElements = useRef({ symbols: [] });
+  const cameraPaint = useRef(null);
+  if (!cameraPaint.current) cameraPaint.current = scheduleMapPaint(() => handlers.current.paintView());
   const rawApiImage=useMemo(()=>{try{return apiFloorImage(project);}catch(e){return {error:e.message};}},[project.apiMapContext,project.annotationFloor,project.annotationAlignment,project.drawingWidthPixels,project.drawingHeightPixels]);
   const imageReady=rawApiImage?.url===imageState.url&&imageState.status==='ready';
   const apiImage=useMemo(()=>imageReady?alignApiFloorImage(rawApiImage,imageState.width,imageState.height):null,[rawApiImage,imageReady,imageState.width,imageState.height]);
@@ -142,10 +188,12 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   const imageBounds=apiImage?.bounds,x=Math.min(0,imageBounds?.x??0),y=Math.min(0,imageBounds?.y??0);
   fitBoundsRef.current={image:!!apiImage,bounds:{x,y,width:Math.max(drawingBounds.width,imageBounds?imageBounds.x+imageBounds.width:0)-x,height:Math.max(drawingBounds.height,imageBounds?imageBounds.y+imageBounds.height:0)-y}};
   function fitUploadedImage(bounds,rect){
-    const topItems=containerRef.current.querySelectorAll('.map-controls,.map-status,.beacon-top-actions,.beacon-summary-toolbar');
+    const topItems=containerRef.current.querySelectorAll('.map-controls,.map-status,.beacon-top-actions,.beacon-summary-toolbar,.mobile-map-actions');
     const bottomItems=containerRef.current.querySelectorAll('.polygon-legend,.canvas-hint');
-    const top=Math.min(rect.height*.4,Math.max(0,...[...topItems].map(n=>n.getBoundingClientRect().bottom-rect.top))+12);
-    const bottom=Math.min(rect.height*.25,Math.max(0,...[...bottomItems].map(n=>rect.bottom-n.getBoundingClientRect().top))+12);
+    const topRects = [...topItems].map(node => node.getBoundingClientRect()).filter(box => box.width && box.height);
+    const top = Math.min(rect.height * 0.4, Math.max(0, ...topRects.map(box => box.bottom - rect.top)) + 12);
+    const bottomRects = [...bottomItems].map(node => node.getBoundingClientRect()).filter(box => box.width && box.height);
+    const bottom = Math.min(rect.height * 0.25, Math.max(0, ...bottomRects.map(box => rect.bottom - box.top)) + 12);
     return fitImageView(bounds,rect.width,rect.height,top,bottom);
   }
   const heatmapReady=!!(project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&!roomSignal.result?.error&&roomSignal.result?.rooms?.length);
@@ -160,7 +208,36 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     finally{setExporting(false);}
   }
   useEffect(() => { const changed = () => setFullscreen(document.fullscreenElement === containerRef.current); document.addEventListener("fullscreenchange", changed); return () => document.removeEventListener("fullscreenchange", changed); }, []);
-  useEffect(() => { const observer = new ResizeObserver(() => { const svg = svgRef.current; if (!svg) return; const rect = svg.getBoundingClientRect(), v = viewRef.current; const active=fitBoundsRef.current;const next=active.image?fitUploadedImage(active.bounds,rect):{...v,height:v.width*rect.height/rect.width}; viewRef.current = next; applyView(next); }); observer.observe(containerRef.current); observer.observe(svgRef.current); return () => observer.disconnect(); }, []);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      const svg = svgRef.current;
+      if (!svg) return;
+
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const previous = viewportRect.current;
+      viewportRect.current = rect;
+      if (previous && rect.width === previous.width && rect.height === previous.height) return;
+      stopCameraAnimation();
+      applyView(resizeView(viewRef.current, rect));
+      if (interaction.current?.mode === 'touchGesture') beginTouchGesture();
+      else if (interaction.current?.mode === 'pan' && touchPointers.current.size === 1) {
+        const pointer = [...touchPointers.current.values()][0];
+        Object.assign(interaction.current, {
+          view: { ...viewRef.current }, clientX: pointer.clientX, clientY: pointer.clientY,
+        });
+      }
+    });
+
+    observer.observe(svgRef.current);
+    const updatePosition = () => { viewportRect.current = svgRef.current.getBoundingClientRect(); };
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', updatePosition, true);
+      cameraPaint.current.cancel();
+    };
+  }, []);
   async function toggleFullscreen() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await containerRef.current.requestFullscreen(); } catch { setMapError("Fullscreen is unavailable in this browser."); } }
   const viewRef = useRef({ x: 0, y: 0, width: 1200, height: 800 });
   const interaction = useRef(null);
@@ -191,7 +268,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     const down = (event) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target?.tagName)) return;
       if (event.code === "Space" && !event.repeat) { event.preventDefault(); setSpacePressed(true); }
-      if (event.key === "Escape") { setDraftPoints([]); setRectDraft(null); }
+      if (event.key === "Escape") { setMapToolsOpen(false); setDraftPoints([]); setRectDraft(null); }
       if (event.key === "Enter" && draftPoints.length > 1) finishPath();
     };
     const up = (event) => event.code === "Space" && setSpacePressed(false);
@@ -203,8 +280,11 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   useEffect(() => {
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
+    viewportRect.current = rect;
     const active=fitBoundsRef.current,box=active.bounds;
-    const next=active.image?fitUploadedImage(box,rect):fitView(box.width,box.height,rect.width,rect.height);if(!active.image){next.x+=box.x;next.y+=box.y;}
+    const usePaddedFit = active.image || window.matchMedia("(max-width: 900px)").matches;
+    const next = usePaddedFit ? fitUploadedImage(box, rect) : fitView(box.width, box.height, rect.width, rect.height);
+    if (!usePaddedFit) { next.x += box.x; next.y += box.y; }
     viewRef.current = next;
     applyView(next);
   }, [width, height, source,apiImage]);
@@ -218,9 +298,9 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   useEffect(()=>{
     const svg=svgRef.current;let gesture;
     const wheel=event=>{if(gesture){event.preventDefault();return;}handlers.current.handleWheel(event);};
-    const start=event=>{event.preventDefault();gesture={angle:rotationRef.current,view:{...viewRef.current},scale:event.scale||1};};
+    const start=event=>{event.preventDefault();handlers.current.stopCameraAnimation();if(touchPointers.current.size>=2)return;gesture={angle:rotationRef.current,view:{...viewRef.current},scale:event.scale||1};};
     const change=event=>{
-      event.preventDefault();if(!gesture)return;
+      event.preventDefault();if(!gesture||touchPointers.current.size>=2)return;
       const view=gesture.view,center={x:view.x+view.width/2,y:view.y+view.height/2};
       viewRef.current=zoomView(view,(event.scale||1)/gesture.scale,center);
       handlers.current.rotateMap(gesture.angle+(event.rotation||0));
@@ -232,23 +312,97 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   },[]);
 
   function applyView(view) {
-    svgRef.current?.setAttribute("viewBox", `${view.x} ${view.y} ${view.width} ${view.height}`);
-    svgRef.current?.querySelector('[data-map-world]')?.setAttribute('transform',`rotate(${rotationRef.current} ${view.x+view.width/2} ${view.y+view.height/2})`);
-    roomLabelsView.current?.(rotatedViewport(view,rotationRef.current),svgRef.current?.getBoundingClientRect().width||1200);
-    const markerScale = view.width / (svgRef.current?.getBoundingClientRect().width || 1200);
-    svgRef.current?.querySelectorAll('[data-beacon-symbol], [data-map-screen-symbol]').forEach(symbol => {
-      symbol.setAttribute('transform', `translate(${symbol.dataset.x} ${symbol.dataset.y}) scale(${markerScale})`);
-    });
-    const popup = svgRef.current?.querySelector('[data-beacon-popup]');
-    if (popup) popup.setAttribute('transform', popupTransform(Number(popup.dataset.x), Number(popup.dataset.y), Number(popup.dataset.height)));
+    viewRef.current = view;
+    cameraPaint.current.request();
   }
 
-  function rotateMap(angle){
-    rotationRef.current=mapRotation(angle);setRotation(rotationRef.current);applyView(viewRef.current);
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    mapElements.current = {
+      world: svg.querySelector('[data-map-world]'),
+      symbols: svg.querySelectorAll('[data-beacon-symbol], [data-map-screen-symbol]'),
+      popup: svg.querySelector('[data-beacon-popup]'),
+      rotationLabel: containerRef.current.querySelector('[data-map-rotation]'),
+    };
+    lastMarkerScale.current = null;
+    cameraPaint.current.request();
+  });
+
+  function paintView() {
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const view = viewRef.current;
+    const pixelWidth = viewportRect.current?.width || 1200;
+    const markerScale = view.width / pixelWidth;
+    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.width} ${view.height}`);
+    mapElements.current.world?.setAttribute(
+      'transform',
+      `rotate(${rotationRef.current} ${view.x + view.width / 2} ${view.y + view.height / 2})`
+    );
+    const visibleView = rotatedViewport(view, rotationRef.current);
+    roomLabelsView.current?.(visibleView, pixelWidth);
+    annotationObjectsView.current?.(visibleView);
+
+    if (markerScale !== lastMarkerScale.current) {
+      mapElements.current.symbols.forEach(symbol => {
+        symbol.setAttribute('transform', `translate(${symbol.dataset.x} ${symbol.dataset.y}) scale(${markerScale})`);
+      });
+      lastMarkerScale.current = markerScale;
+    }
+
+    const rotationLabel = mapElements.current.rotationLabel;
+    const degrees = String(Math.round(rotationRef.current));
+    if (rotationLabel && rotationLabel.textContent !== degrees) rotationLabel.textContent = degrees;
+
+    const popup = mapElements.current.popup;
+    if (popup) {
+      popup.setAttribute('transform', popupTransform(
+        Number(popup.dataset.x), Number(popup.dataset.y), Number(popup.dataset.height), pixelWidth
+      ));
+    }
   }
 
-  function popupTransform(x, y, popupHeight) {
-    const view = viewRef.current, scale = view.width / (svgRef.current?.getBoundingClientRect().width || 1200);
+  function stopCameraAnimation() {
+    cancelAnimationFrame(cameraAnimation.current);
+    cameraAnimation.current = null;
+  }
+
+  useEffect(() => stopCameraAnimation, [project.objects]);
+
+  const zoomToRoomCluster = useCallback(target => {
+    stopCameraAnimation();
+    const startView = { ...viewRef.current };
+    const startCenter = { x: startView.x + startView.width / 2, y: startView.y + startView.height / 2 };
+    const targetWidth = Math.max(80, Math.min(startView.width, target.width));
+    const started = performance.now();
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250;
+
+    const tick = now => {
+      const progress = duration ? Math.min(1, (now - started) / duration) : 1;
+      const eased = progress * (2 - progress);
+      const width = startView.width * (targetWidth / startView.width) ** eased;
+      const height = width * startView.height / startView.width;
+      const centerX = startCenter.x + (target.x - startCenter.x) * eased;
+      const centerY = startCenter.y + (target.y - startCenter.y) * eased;
+      const next = { x: centerX - width / 2, y: centerY - height / 2, width, height };
+
+      viewRef.current = next;
+      applyView(next);
+      cameraAnimation.current = progress < 1 ? requestAnimationFrame(tick) : null;
+    };
+
+    cameraAnimation.current = requestAnimationFrame(tick);
+  }, []);
+
+  function rotateMap(angle) {
+    rotationRef.current = mapRotation(angle);
+    applyView(viewRef.current);
+  }
+
+  function popupTransform(x, y, popupHeight, pixelWidth) {
+    const view = viewRef.current;
+    const scale = view.width / (pixelWidth || viewportRect.current?.width || 1200);
     const left = Math.max(view.x + 4 * scale, Math.min(x + 12 * scale, view.x + view.width - 234 * scale));
     const top = Math.max(view.y + 4 * scale, Math.min(y + 20 * scale, view.y + view.height - (popupHeight + 4) * scale));
     return `translate(${left} ${top}) scale(${scale})`;
@@ -265,6 +419,89 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     onAdd(makeObject(tool, { points: draftPoints }));
     setDraftPoints([]);
     setDraftCursor(null);
+  }
+
+  function beginTouchGesture() {
+    const svg = svgRef.current;
+    const [first, second] = [...touchPointers.current.values()];
+    const center = {
+      clientX: (first.clientX + second.clientX) / 2,
+      clientY: (first.clientY + second.clientY) / 2,
+    };
+    const active = interaction.current;
+
+    if (active?.mode === "beaconMove") {
+      svg.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.removeAttribute("transform");
+    }
+
+    interaction.current = {
+      mode: "touchGesture",
+      view: { ...viewRef.current },
+      anchor: viewportToWorld(center, viewRef.current, viewportRect.current, rotationRef.current),
+      rotation: rotationRef.current,
+      distance: Math.max(1, Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY)),
+      angle: Math.atan2(second.clientY - first.clientY, second.clientX - first.clientX),
+    };
+
+    for (const [id, pointer] of touchPointers.current) {
+      if (pointer.target.hasPointerCapture(id)) pointer.target.releasePointerCapture(id);
+      svg.setPointerCapture(id);
+    }
+  }
+
+  function handleTouchMove(event) {
+    const pointer = touchPointers.current.get(event.pointerId);
+    if (!pointer) return;
+
+    pointer.clientX = event.clientX;
+    pointer.clientY = event.clientY;
+    const active = interaction.current;
+    if (active?.mode !== "touchGesture" || touchPointers.current.size < 2) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const [first, second] = [...touchPointers.current.values()];
+    const dx = second.clientX - first.clientX;
+    const dy = second.clientY - first.clientY;
+    const angle = active.rotation + (Math.atan2(dy, dx) - active.angle) * 180 / Math.PI;
+    const center = {
+      x: (first.clientX + second.clientX) / 2,
+      y: (first.clientY + second.clientY) / 2,
+    };
+
+    viewRef.current = gestureView(
+      active.view,
+      active.anchor,
+      center,
+      viewportRect.current,
+      Math.hypot(dx, dy) / active.distance,
+      angle
+    );
+    rotateMap(angle);
+  }
+
+  function handleTouchEnd(event) {
+    touchPointers.current.delete(event.pointerId);
+    if (interaction.current?.mode !== "touchGesture") return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    suppressPanClick.current = true;
+
+    if (touchPointers.current.size >= 2) {
+      beginTouchGesture();
+    } else if (touchPointers.current.size === 1) {
+      const pointer = [...touchPointers.current.values()][0];
+      interaction.current = {
+        mode: "pan",
+        clientX: pointer.clientX,
+        clientY: pointer.clientY,
+        view: { ...viewRef.current },
+        moved: true,
+      };
+    } else {
+      interaction.current = null;
+    }
   }
 
   function handlePointerDown(event) {
@@ -349,7 +586,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
       if (!active.moved && Math.hypot(event.clientX-active.clientX,event.clientY-active.clientY)<3) return;
       active.moved=true;
       svgRef.current.setPointerCapture(event.pointerId);
-      const rect = svgRef.current.getBoundingClientRect();
+      const rect = viewportRect.current;
       const next=panView(active.view,event.clientX-active.clientX,event.clientY-active.clientY,rect.width,rect.height,rotationRef.current);
       viewRef.current = next;
       applyView(next);
@@ -434,8 +671,9 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
 
   function handleWheel(event) {
     event.preventDefault();
+    stopCameraAnimation();
     if(event.altKey){rotateMap(rotationRef.current+(event.deltaX||event.deltaY)*.3);return;}
-    const anchor = clientToWorld(event, svgRef.current);
+    const anchor = viewportToWorld(event, viewRef.current, viewportRect.current, rotationRef.current);
     const factor = Math.exp(-event.deltaY * 0.0015);
     const next = zoomView(viewRef.current, factor, anchor);
     viewRef.current = next;
@@ -443,9 +681,13 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   }
 
   function fit() {
+    stopCameraAnimation();
     const rect = svgRef.current.getBoundingClientRect();
+    viewportRect.current = rect;
     const box=fitBoundsRef.current.bounds;
-    const next=fitBoundsRef.current.image?fitUploadedImage(box,rect):fitView(box.width,box.height,rect.width,rect.height);if(!fitBoundsRef.current.image){next.x+=box.x;next.y+=box.y;}
+    const usePaddedFit = fitBoundsRef.current.image || window.matchMedia("(max-width: 900px)").matches;
+    const next = usePaddedFit ? fitUploadedImage(box, rect) : fitView(box.width, box.height, rect.width, rect.height);
+    if (!usePaddedFit) { next.x += box.x; next.y += box.y; }
     viewRef.current = next;
     applyView(next);
   }
@@ -453,7 +695,7 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
   const displayObjects = previewObject ? project.objects.map((object) => object.id === previewObject.id ? previewObject : object) : project.objects;
   const draftPath = [...draftPoints, ...(draftCursor ? [draftCursor] : [])];
   handlers.current = {
-handleObjectDown, handleBeaconDown, handleWheel, rotateMap, beaconAction: onBeaconAction, nodeDown: (e, node) => {
+handleObjectDown, handleBeaconDown, handleWheel, rotateMap, stopCameraAnimation, paintView, beaconAction: onBeaconAction, nodeDown: (e, node) => {
       if (spacePressed || e.button === 1 || !["select", "move", "graphConnect"].includes(tool)) return; e.stopPropagation();
       if (tool === "graphConnect" && graphSelection?.kind === "node" && graphSelection.id !== node.id) { onGraphAction("connect", { source: graphSelection.id, target: node.id }); setGraphSelection(null); return; }
       setGraphSelection({ id: node.id, kind: "node" });
@@ -555,7 +797,7 @@ const popupHeight = popupLines.length * 16 + 12;
   const warnedBeaconIds = new Set((project.beaconPlan?.warnings || []).flatMap(w => [w.beaconId, ...(w.beaconIds || [])]).filter(Boolean));
   const beaconDrawing = useMemo(() => (project.layers.beacons?.visible && <g className="beacon-layer">
     {modelBeacons.filter(b => project.layers[b.enabled === false ? "disabledBeacons" : "navigationBeacons"]?.visible !== false).map(b => <g key={b.id} data-beacon-id={b.id} opacity={b.enabled === false ? .4 : 1} onPointerDown={e=>handlers.current.handleBeaconDown(e,b)}>
-      <g data-beacon-symbol="true" data-x={b.x} data-y={b.y} transform={`translate(${b.x} ${b.y}) scale(${viewRef.current.width / (svgRef.current?.getBoundingClientRect().width || 1200)})`}>
+      <g data-beacon-symbol="true" data-x={b.x} data-y={b.y} transform={`translate(${b.x} ${b.y}) scale(${viewRef.current.width / (viewportRect.current?.width || 1200)})`}>
       {beaconView !== "both" && project.layers.warnings?.visible && warnedBeaconIds.has(b.id) && <circle r={12} fill="none" stroke="#dc2626" strokeWidth={2.5} />}
       <circle r={BEACON_DOT_RADIUS} fill={MODEL_BEACON_COLOR} stroke={beaconSelection === b.id ? "#172033" : "white"} strokeWidth={beaconSelection === b.id ? 4 : 2} />
       {beaconView !== "both" && b.locked && <text x={10} y={-10} fontSize="12">L</text>}
@@ -583,6 +825,36 @@ const popupHeight = popupLines.length * 16 + 12;
         <span style={{ color: ANNOTATED_BEACON_COLOR }}>● Annotated data</span>
       </div>}
 
+      <div className="mobile-map-actions">
+        <button
+          type="button"
+          aria-controls="map-tools-panel"
+          aria-expanded={mapToolsOpen}
+          onClick={() => setMapToolsOpen(!mapToolsOpen)}
+        >
+          {mapToolsOpen ? "Close tools" : "Map tools"}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMapToolsOpen(false);
+            rotateMap(0);
+            requestAnimationFrame(fit);
+          }}
+        >
+          Fit map
+        </button>
+      </div>
+
+      <div
+        id="map-tools-panel"
+        className={`map-interface${mapToolsOpen ? " is-open" : ""}`}
+        onClick={event => {
+          if (event.target.closest(".generate-placement-button, .room-signal-add")) {
+            setMapToolsOpen(false);
+          }
+        }}
+      >
       {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
 
       {heatmapReady&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor signal at 1 m cell centres. Scenario: 12 dB concrete, open doors 0 dB. Missing door positions use a conservative unattenuated path.">
@@ -605,7 +877,9 @@ const popupHeight = popupLines.length * 16 + 12;
           <input aria-label="Annotation opacity" type="range" min="0" max="100" step="1" value={effectiveOpacity*100} disabled={!apiImage&&!source} onChange={e=>setAnnotationOpacity(Number(e.target.value)/100)}/>
           <span>Opacity</span>
         </label>
-        <button type="button" title="Reset map rotation" onClick={()=>rotateMap(0)}>Reset rotation · {Math.round(rotation)}°</button>
+        <button type="button" title="Reset map rotation" onClick={() => { stopCameraAnimation(); rotateMap(0); }}>
+          Reset rotation · <span data-map-rotation>{Math.round(rotationRef.current)}</span>°
+        </button>
         {/* <button type="button" disabled={computationBusy||exporting} onClick={saveScreenshot}>{exporting?"Saving screenshot…":"Save floor plan PNG"}</button> */}
         {/* <button type="button" onClick={toggleFullscreen}>
           {fullscreen ? "Exit fullscreen" : "Fullscreen"}
@@ -646,6 +920,8 @@ const popupHeight = popupLines.length * 16 + 12;
 
       </div>
 
+      </div>
+
       {sourceWaypoints.error && <p className="map-status" role="alert">{sourceWaypoints.error}</p>}
       {comparison?.error && <p className="map-status" role="alert">
         {comparison.error}
@@ -663,7 +939,25 @@ const popupHeight = popupLines.length * 16 + 12;
         ref={svgRef}
         aria-label="Infinite floor planning canvas"
         onPointerDownCapture={event => {
-          suppressPanClick.current=false;
+          stopCameraAnimation();
+          viewportRect.current = svgRef.current.getBoundingClientRect();
+          cameraPaint.current.flush();
+          // Beacon selection happens on pointer-down; its later click can target a cluster after capture ends.
+          suppressPanClick.current = !!event.target.closest('[data-beacon-id], [data-room-beacon-id]');
+          if (event.pointerType === "touch") {
+            touchPointers.current.set(event.pointerId, {
+              clientX: event.clientX,
+              clientY: event.clientY,
+              target: event.target.closest('[data-room-beacon-id]') || svgRef.current,
+            });
+
+            if (touchPointers.current.size >= 2) {
+              event.preventDefault();
+              event.stopPropagation();
+              beginTouchGesture();
+              return;
+            }
+          }
           if(event.button===2||(event.button===0&&event.altKey)){
             event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);
             interaction.current={mode:'viewRotate',clientX:event.clientX,angle:rotationRef.current};return;
@@ -676,13 +970,27 @@ const popupHeight = popupLines.length * 16 + 12;
           }
         }}
         onClickCapture={event=>{if(suppressPanClick.current){event.preventDefault();event.stopPropagation();suppressPanClick.current=false;}}}
+        onPointerMoveCapture={handleTouchMove}
+        onPointerUpCapture={handleTouchEnd}
+        onPointerCancelCapture={handleTouchEnd}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={event => { if (interaction.current?.mode.startsWith("overlay")) { interaction.current = null; setPreviewOverlay(null); } else handlePointerUp(event); }}
+        onPointerCancel={event => {
+          const active = interaction.current;
+          if (active?.mode === "beaconMove") {
+            svgRef.current.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.removeAttribute("transform");
+            interaction.current = null;
+          } else if (active?.mode.startsWith("overlay")) {
+            interaction.current = null;
+            setPreviewOverlay(null);
+          } else {
+            handlePointerUp(event);
+          }
+        }}
         onDoubleClick={finishPath}
         onContextMenu={event=>event.preventDefault()}
-        onLostPointerCapture={()=>{if(["pan","viewRotate"].includes(interaction.current?.mode))interaction.current=null;}}
+        onLostPointerCapture={()=>{if(!touchPointers.current.size&&["pan","viewRotate"].includes(interaction.current?.mode))interaction.current=null;}}
       >
 
         <defs>
@@ -706,7 +1014,7 @@ const popupHeight = popupLines.length * 16 + 12;
 
         </defs>
 
-        <g data-map-world="true" transform={`rotate(${rotation} ${viewRef.current.x+viewRef.current.width/2} ${viewRef.current.y+viewRef.current.height/2})`}>
+        <g data-map-world="true" transform={`rotate(${rotationRef.current} ${viewRef.current.x+viewRef.current.width/2} ${viewRef.current.y+viewRef.current.height/2})`}>
         <rect x="-50000" y="-50000" width="100000" height="100000" className="canvas-paper" />
 
         {!project.floorAnalysis && <rect x="-50000" y="-50000" width="100000" height="100000" fill="url(#major-grid)" />}
@@ -727,16 +1035,7 @@ const popupHeight = popupLines.length * 16 + 12;
         <g data-annotation-layer="true" opacity={effectiveOpacity} visibility={overlay?.geojsonVisible === false||effectiveOpacity===0 ? "hidden" : "visible"}>
           {project.floorAnalysis&&<rect x="-50000" y="-50000" width="100000" height="100000" className="canvas-paper" pointerEvents="none"/>}
           <CoverageOverlay project={displayedCoverage.project} scale={Number(project.widthMeters) / Number(project.drawingWidthPixels)} />
-          {LAYERS.filter((layer) => project.layers[layer.id]?.visible && !["floorPlan", "navigationGraph", "beacons", "navigationBeacons", "disabledBeacons", "warnings", "coverage"].includes(layer.id)).map((layer) => (
-            <g key={layer.id} data-layer={layer.id}>
-
-              {displayObjects.filter((object) => object.layerId === layer.id && visibleAnnotation(object)).map((object) => (
-                <ObjectShape key={object.id} object={object} color={layer.color} selected={object.id === selectedId} onPointerDown={objectDown} />
-              ))}
-
-
-            </g>
-          ))}
+          <AnnotationObjects objects={displayObjects} layers={project.layers} selectedId={selectedId} onPointerDown={objectDown} viewUpdater={annotationObjectsView} renderAll={exporting} />
 
 
         </g>
@@ -763,13 +1062,12 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
         </g>
 
         <RoomSignalHeatmap annotationOpacity={effectiveOpacity} result={roomSignal.result} grids={roomSignal.grids} project={project}/>
-        <RoomAnnotationLabels opacity={effectiveOpacity} rooms={roomLabels} viewUpdater={roomLabelsView} onSelect={onSelect} onZoomCluster={box=>{
-          const rect=svgRef.current.getBoundingClientRect(),fitted=fitView(box.width,box.height,rect.width,rect.height);
-          const width=Math.max(80,Math.min(fitted.width,viewRef.current.width/2));
-          const center={x:box.x+box.width/2,y:box.y+box.height/2};
-          const next=zoomView({...viewRef.current,x:center.x-viewRef.current.width/2,y:center.y-viewRef.current.height/2},viewRef.current.width/width,center);
-          viewRef.current=next;applyView(next);
-        }}/>
+        <RoomAnnotationLabels
+          opacity={effectiveOpacity}
+          rooms={roomLabels}
+          viewUpdater={roomLabelsView}
+          onZoomCluster={zoomToRoomCluster}
+        />
 
         {beaconDrawing}
 
@@ -779,7 +1077,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
             const color = ANNOTATED_BEACON_COLOR;
             const radius = overlappingAnnotations.has(b.id) ? OVERLAPPING_ANNOTATION_RADIUS : BEACON_DOT_RADIUS;
             return <g key={b.id} data-beacon-id={b.id} data-reference-beacon-id={b.sourceId} onPointerDown={e=>handleBeaconDown(e,b,true)}>
-              <g data-beacon-symbol="true" data-x={b.x} data-y={b.y} transform={`translate(${b.x} ${b.y}) scale(${viewRef.current.width/(svgRef.current?.getBoundingClientRect().width||1200)})`}>
+              <g data-beacon-symbol="true" data-x={b.x} data-y={b.y} transform={`translate(${b.x} ${b.y}) scale(${viewRef.current.width / (viewportRect.current?.width || 1200)})`}>
 
               <circle cx={0} cy={0} r={radius} fill={color} stroke="white" strokeWidth={beaconSelection===b.id?4:overlappingAnnotations.has(b.id)?1:2} />
 

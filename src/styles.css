@@ -367,3 +367,219 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
   .beacon-top-actions { position:relative; top:auto; right:auto; grid-row:2; margin:0 12px 8px; flex-wrap:wrap; justify-content:flex-start; }
   .studio-canvas > svg { grid-row:3; min-height:0; }
 }
+
+.mobile-settings-button,
+.mobile-panel-close,
+.settings-backdrop,
+.mobile-map-actions {
+    display: none;
+}
+
+.map-interface {
+    display: contents;
+}
+
+@media (max-width: 900px) {
+    .app-shell {
+        grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr);
+        overflow: hidden;
+    }
+
+    .app-header {
+        gap: 8px;
+        padding: 0 8px;
+    }
+
+    .app-header > div:first-of-type {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .app-header h1 {
+        max-width: none;
+        font-size: 13px;
+    }
+
+    .app-header .eyebrow,
+    .project-stats,
+    .header-actions .status {
+        display: none;
+    }
+
+    .header-actions {
+        gap: 4px;
+    }
+
+    .header-actions button {
+        min-height: 44px;
+        padding: 6px;
+        font-size: 12px;
+    }
+
+    .mobile-settings-button,
+    .mobile-panel-close {
+        display: block;
+        min-height: 44px;
+        padding: 8px 12px;
+        border-radius: 6px;
+    }
+
+    .mobile-settings-button {
+        flex-shrink: 0;
+        color: white;
+        background: #263e57;
+        font-size: 12px;
+    }
+
+    .settings-backdrop {
+        position: fixed;
+        inset: 56px 0 0;
+        z-index: 10;
+        display: block;
+        background: rgb(16 37 63 / 35%);
+    }
+
+    .left-panel {
+        position: fixed;
+        inset: 56px auto 0 0;
+        z-index: 11;
+        display: none;
+        width: min(88vw, 340px);
+        padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+        box-shadow: 6px 0 24px rgb(16 37 63 / 20%);
+    }
+
+    .left-panel.is-open {
+        display: block;
+    }
+
+    .mobile-panel-close {
+        width: 100%;
+        margin-bottom: 16px;
+        color: white;
+        background: #17725f;
+    }
+
+    .left-panel input,
+    .left-panel select {
+        font-size: 16px;
+    }
+
+    .left-panel button {
+        min-height: 44px;
+    }
+
+    .canvas-area {
+        position: relative;
+        grid-column: 1;
+        grid-row: 2;
+    }
+
+    .studio-canvas {
+        display: block;
+    }
+
+    .mobile-map-actions {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        left: 10px;
+        z-index: 5;
+        display: flex;
+        justify-content: space-between;
+        pointer-events: none;
+    }
+
+    .mobile-map-actions button {
+        min-height: 44px;
+        padding: 8px 14px;
+        color: #192536;
+        background: white;
+        border: 1px solid #c8d0d6;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgb(16 37 63 / 12%);
+        pointer-events: auto;
+    }
+
+    .map-interface {
+        display: none;
+    }
+
+    .map-interface.is-open {
+        position: absolute;
+        top: 62px;
+        right: 10px;
+        left: 10px;
+        z-index: 6;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-height: calc(100% - 110px);
+        padding: 12px;
+        overflow: auto;
+        overscroll-behavior: contain;
+        background: #f8fafb;
+        border: 1px solid #c8d0d6;
+        border-radius: 10px;
+        box-shadow: 0 6px 24px rgb(16 37 63 / 18%);
+    }
+
+    .studio-canvas .map-interface .map-controls,
+    .map-interface .beacon-top-actions,
+    .map-interface .room-signal-legend,
+    .map-interface .room-signal-actions {
+        position: static;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+    }
+
+    .map-interface .beacon-top-actions,
+    .map-interface .map-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .map-interface button {
+        min-height: 44px;
+        font-size: 13px;
+    }
+
+    .beacon-summary-toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+        max-width: 100%;
+    }
+
+    .studio-canvas .polygon-legend {
+        top: auto;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        max-width: none;
+        pointer-events: auto;
+        touch-action: pan-x;
+        flex-wrap: nowrap;
+        padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 10px;
+    }
+
+    .canvas-hint {
+        display: none;
+    }
+
+    .map-import-error {
+        right: 10px;
+        bottom: 44px;
+        left: 10px;
+        max-width: none;
+        font-size: 13px;
+    }
+
+    .welcome-card h1 {
+        font-size: 1.8rem;
+    }
+}
