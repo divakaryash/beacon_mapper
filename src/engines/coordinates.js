@@ -12,7 +12,7 @@ export function clientToWorld(event, svg) {
   return { x: transformed.x, y: transformed.y };
 }
 export function zoomView(view, factor, anchor) {
-  const width = Math.max(80, Math.min(100_000, view.width / factor));
+  const width = Math.max(21, Math.min(100_000, view.width / factor));
   const height = width * view.height / view.width;
   const ratioX = (anchor.x - view.x) / view.width;
   const ratioY = (anchor.y - view.y) / view.height;
