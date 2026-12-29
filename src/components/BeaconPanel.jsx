@@ -24,7 +24,7 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
       <h2>Beacon details</h2>
       <h3>{imported?'Annotated':'Model'} beacon {imported?selected.label:beaconLabel(selected)}</h3>
       <p>ID: {imported?selected.sourceId:selected.id}<br/>Floor: {project.annotationFloor??selected.floorId}<br/>Position: ({selected.worldX.toFixed(2)}, {selected.worldY.toFixed(2)}) m</p>
-      <small>{selected.locked?'This beacon is locked.':'Drag the beacon on the map to move it.'}</small>
+      <small>{imported?'Annotated beacons are read-only.':selected.locked?'This beacon is locked.':'Choose + → Move beacons, then drag the beacon. Tap ✓ when finished.'}</small>
       {neighbors.map(b=><p key={b.id}>{b.direction}: {b.meters.toFixed(2)} m</p>)}
       {inspector?.nearestEdge&&<p>Nearest waypoint line: {inspector.nearestEdge.distance.toFixed(2)} m</p>}
       <button type="button" onClick={()=>setSelection(null)}>Close</button>

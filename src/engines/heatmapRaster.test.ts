@@ -1,7 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heatmapRasterTiles } from './heatmapRaster.js';
+import { heatmapRasterTiles, clippedHeatmapTile } from './heatmapRaster.js';
 import { IW40_SETTINGS, planRoomSignal, roomSignalGrid, roomSignalColor } from './roomSignal.js';
+
+test('room masks are baked into tiles after the blur, preserving holes and excluding distant rooms', () => {
+    const tile = heatmapRasterTiles([{ column: 2, row: 2, rssi: -80 }])[0];
+    const polygon = Object.assign([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], {
+        holes: [[{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 2 }]],
+    });
+    const svg = clippedHeatmapTile(tile, [
+        { polygon, bounds: { x: 0, y: 0, width: 10, height: 10 } },
+        { polygon: [{ x: 9000, y: 9000 }], bounds: { x: 9000, y: 9000, width: 1, height: 1 } },
+    ]);
+    assert.ok(svg.includes('clip-rule="evenodd"'));
+    assert.ok(svg.includes('M 1,1 L 2,1 L 2,2 Z'));
+    assert.ok(!svg.includes('9000'));
+    assert.ok(svg.indexOf('<g clip-path=') < svg.indexOf('<g filter='));
+});
 
 test('raster tiles retain every cell coordinate and signal color without changing results', () => {
     const cells = Object.freeze([-129, -128, -1, 0, 127, 128, 256].map((column, index) => Object.freeze({

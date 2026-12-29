@@ -4,7 +4,7 @@ import {zoomView,panView,mapRotation,rotatedViewport,clientToWorld,gestureView,v
 
 test('zoom clamps at both limits while preserving the anchor and aspect ratio',()=>{
   const view={x:10,y:20,width:800,height:400},anchor={x:210,y:120};
-  for(const [factor,width] of [[1000,80],[.0001,100_000]]){
+  for(const [factor,width] of [[1000,21],[.0001,100_000]]){
     const next=zoomView(view,factor,anchor);
     assert.equal(next.width,width);
     assert.equal(next.height/next.width,.5);
@@ -14,7 +14,7 @@ test('zoom clamps at both limits while preserving the anchor and aspect ratio',(
 });
 test('zoom out recovers from a cluster view below the minimum width',()=>{
   const next=zoomView({x:0,y:0,width:2,height:1},.9,{x:1,y:.5});
-  assert.equal(next.width,80);
+  assert.equal(next.width,21);
   assert.ok(zoomView(next,.5,{x:1,y:.5}).width>next.width);
 });
 
@@ -65,7 +65,7 @@ test('touch zoom uses the existing minimum and maximum zoom limits', () => {
     const viewport = { left: 0, top: 0, width: 390, height: 700 };
     const center = { x: 195, y: 350 };
 
-    assert.equal(gestureView(view, anchor, center, viewport, 1000, 90).width, 80);
+    assert.equal(gestureView(view, anchor, center, viewport, 1000, 90).width, 21);
     assert.equal(gestureView(view, anchor, center, viewport, 0.001, 90).width, 100_000);
 });
 

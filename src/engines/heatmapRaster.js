@@ -4,6 +4,17 @@ const TILE_METRES = 128;
 const BLUR_PADDING = 3;
 const PIXELS_PER_METRE = 4;
 
+export function clippedHeatmapTile(tile, masks) {
+    const paths = masks.filter(({ bounds }) =>
+        bounds.x <= tile.x + tile.width && bounds.y <= tile.y + tile.height &&
+        bounds.x + bounds.width >= tile.x && bounds.y + bounds.height >= tile.y
+    ).map(({ polygon }) => `<path clip-rule="evenodd" d="${[polygon, ...(polygon.holes || [])].map(ring =>
+        `M ${ring.map(point => `${point.x},${point.y}`).join(' L ')} Z`
+    ).join(' ')}"/>`).join('');
+    return tile.svg.replace('<g filter=', `<defs><clipPath id="rooms">${paths}</clipPath></defs><g clip-path="url(#rooms)"><g filter=`)
+        .replace('</svg>', '</g></svg>');
+}
+
 export function heatmapRasterTiles(cells) {
     const tiles = new Map();
     for (const cell of cells) {

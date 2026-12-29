@@ -1,15 +1,21 @@
+import ProgressiveMapLayer from './ProgressiveMapLayer.jsx';
 import {clientToWorld} from '../engines/coordinates.js';
-import React,{memo,useEffect,useId,useMemo,useRef,useState} from 'react';
+import React,{memo,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {validRoomBeaconPosition,roomOutsideSignal} from '../engines/roomSignal.js';
-import { heatmapRasterTiles } from '../engines/heatmapRaster.js';
-export default function RoomSignalOverlay({adding=false,project,onSelect,selection,onEdit,editingDisabled=false,result,grids}) {
+import { boundsOf } from '../engines/geometry.js';
+import { heatmapRasterTiles, clippedHeatmapTile } from '../engines/heatmapRaster.js';
+export default function RoomSignalOverlay({views,renderAll=false,adding=false,project,onSelect,selection,onEdit,editingDisabled=false,result,grids}) {
   const drag=useRef(null),suppressClick=useRef(false);
   const [preview,setPreview]=useState(null);
   const floor=project.coverageSettings?.floorId||project.graph.nodes[0]?.floorId||'floor-1';
   const grid=grids?.[floor];
-  if(!result?.rooms || project.temporaryHtmlDemo)return null;
   const scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
-  const rooms=result.rooms.filter(r=>r.floorId===floor);
+  const fallbackViews = useRef(new Set());
+  const rooms = useMemo(() => (result?.rooms || []).filter(room => room.floorId === floor), [result, floor]);
+  const markers = useMemo(() => rooms.flatMap(r => r.beacons.map((b, i) => ({ r, b, i }))), [rooms]);
+  const markerBounds = useCallback(({ b }) => ({ x: b.x / scale - 16, y: b.y / scale - 16, width: 32, height: 32 }), [scale]);
+  const selectedMarker = useCallback(({ r, b, i }) => selection?.roomId === r.id && (selection.id ? selection.id === b.id : selection.index === i), [selection]);
+  if (!result?.rooms || project.temporaryHtmlDemo) return null;
   const isSelected=(room,b,index)=>selection?.roomId===room.id && (selection.id ? selection.id===b.id : selection.index===index);
   function point(event){
     const local=clientToWorld(event,event.currentTarget.ownerSVGElement);return {x:local.x*scale,y:local.y*scale};
@@ -43,7 +49,7 @@ export default function RoomSignalOverlay({adding=false,project,onSelect,selecti
   return <g pointerEvents="none" aria-label="Classroom heatmap beacons">
     {adding&&!editingDisabled&&rooms.map(room=><path key={`add-${room.id}`} d={[room.polygon,...room.polygon.holes].map(ring=>`M ${ring.map(p=>`${p.x/scale},${p.y/scale}`).join(' L ')} Z`).join(' ')} fill="transparent" fillRule="evenodd" pointerEvents="all" style={{cursor:'crosshair'}} onPointerDown={e=>{if(e.button!==0)return;e.stopPropagation();onEdit?.(room,null,{add:true,position:point(e)});}}/>)}
     {grid?.error&&<text x="12" y="24" fill="#b91c1c" role="alert">{grid.error}</text>}
-    {rooms.map(r=><g key={r.id}>{r.beacons.map((b,i)=>{const p=position(r,b),selected=isSelected(r,b,i);/* const outside=selected?roomOutsideSignal({...b,x:p.x,y:p.y},r,result.settings):null; */return <g key={b.id} data-room-beacon-id={b.id} pointerEvents="all" tabIndex="0" role="button" style={{cursor:selected?'grab':'pointer',touchAction:'none'}} aria-label={`Edit or move ${r.name} beacon ${b.name||i+1}, ${b.manual?'manual':'automatic'} TX power ${b.txPower??result.settings.txPower} dBm`}
+    <ProgressiveMapLayer items={markers} getBounds={markerBounds} views={views || fallbackViews} selected={selectedMarker} renderAll={renderAll} renderItem={({ r, b, i }) => {const p=position(r,b),selected=isSelected(r,b,i);/* const outside=selected?roomOutsideSignal({...b,x:p.x,y:p.y},r,result.settings):null; */return <g key={b.id} data-room-beacon-id={b.id} pointerEvents="all" tabIndex="0" role="button" style={{cursor:selected?'grab':'pointer',touchAction:'none'}} aria-label={`Edit or move ${r.name} beacon ${b.name||i+1}, ${b.manual?'manual':'automatic'} TX power ${b.txPower??result.settings.txPower} dBm`}
       onPointerDown={e=>beginDrag(e,r,b,i)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={()=>{drag.current=null;setPreview(null);}} onLostPointerCapture={()=>{drag.current=null;setPreview(null);}}
       onClick={e=>{e.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}onSelect?.({roomId:r.id,id:b.id,index:i});}}
       onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();onSelect?.({roomId:r.id,id:b.id,index:i});}if(selected&&!editingDisabled&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();e.stopPropagation();onEdit?.(r,i,{remove:true});}}}>
@@ -58,19 +64,21 @@ export default function RoomSignalOverlay({adding=false,project,onSelect,selecti
       <title>{`IW40 · ${b.name||b.id} · ${r.name} · ${b.txPower??result.settings.txPower} dBm TX (${b.manual?'manual override':'automatically selected'}) · ${b.interval??result.settings.interval} ms · estimated radius ${(b.radius??result.radius).toFixed(1)} m · minimum wall clearance ${result.settings.wallClearance} m · click to select, then drag to move${b.outsideRssi!==undefined?` · outside estimate at 0.5 m: ${b.outsideRssi.toFixed(1)} dBm; concrete ${b.outsideConcreteRssi.toFixed(1)} dBm; open door ${b.outsideDoorRssi.toFixed(1)} dBm (${b.doorKnown?"door position supplied":"unknown door position, worst case"})`:''}`}</title>
       */}
       <title>{`IW40 · ${b.name||b.id} · ${r.name} · ${b.txPower??result.settings.txPower} dBm TX · ${b.interval??result.settings.interval} ms`}</title>
-    </g>;})}</g>)}
+    </g>;}} />
   </g>;
 }
 
-export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, result, grids, annotationOpacity = 1 }) {
-    const prefix = useId();
+export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, result, grids, annotationOpacity = 1, onError, onLoadingChange }) {
     const floor = project.coverageSettings?.floorId || project.graph.nodes[0]?.floorId || 'floor-1';
     const grid = grids?.[floor];
     const tiles = useMemo(() => heatmapRasterTiles(grid?.cells || []), [grid]);
     const [raster, setRaster] = useState(null);
+    const masks = useMemo(() => (result?.rooms || []).filter(room => room.floorId === floor)
+        .map(room => ({ polygon: room.polygon, bounds: boundsOf({ points: room.polygon }) })), [result, floor]);
 
     useEffect(() => {
         let active = true;
+        onLoadingChange?.(tiles.length > 0);
         let pendingImage;
         let pendingUrl;
 
@@ -82,11 +90,11 @@ export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, resu
                 canvas.width = tile.pixelWidth;
                 canvas.height = tile.pixelHeight;
                 const context = canvas.getContext('2d');
-                if (!context) return;
+                if (!context) throw new Error('Heatmap preview could not allocate a drawing surface.');
 
                 const image = new Image();
                 pendingImage = image;
-                pendingUrl = URL.createObjectURL(new Blob([tile.svg], { type: 'image/svg+xml' }));
+                pendingUrl = URL.createObjectURL(new Blob([clippedHeatmapTile(tile, masks)], { type: 'image/svg+xml' }));
                 try {
                     await new Promise((resolve, reject) => {
                         image.onload = resolve;
@@ -108,55 +116,26 @@ export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, resu
             if (active) setRaster({ grid, images });
         }
 
-        // Keep the vector rendering as a fallback if image decoding or canvas is unavailable.
-        rasterize().catch(() => {});
+        // Do not mount thousands of SVG cells or clip paths while preparing the image tiles.
+        rasterize()
+            .catch(() => { if (active) onError?.('Heatmap preview could not be rendered. The calculated results are still available for export.'); })
+            .finally(() => { if (active) onLoadingChange?.(false); });
         return () => {
             active = false;
+            onLoadingChange?.(false);
             if (pendingImage) {
                 pendingImage.onload = pendingImage.onerror = null;
                 pendingImage.src = '';
             }
             if (pendingUrl) URL.revokeObjectURL(pendingUrl);
         };
-    }, [grid, tiles]);
+    }, [grid, tiles, masks, onError, onLoadingChange]);
 
     if (!result?.rooms || project.temporaryHtmlDemo) return null;
     const scale = Number(project.widthMeters) / Number(project.drawingWidthPixels);
-    const rooms = result.rooms.filter(room => room.floorId === floor);
-    const clipId = `${prefix}-signal-rooms`;
-    const smoothId = `${prefix}-signal-smooth`;
     const images = raster?.grid === grid ? raster.images : null;
-
-    return <g pointerEvents="none" aria-label="Estimated classroom RSSI heatmap on a 1 by 1 metre grid">
-        <defs>
-            {!images && <filter id={smoothId} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
-                <feGaussianBlur stdDeviation={.45 / scale} edgeMode="duplicate" />
-            </filter>}
-            <clipPath id={clipId}>
-                {rooms.map(room => <path key={room.id} fillRule="evenodd" clipRule="evenodd" d={
-                    [room.polygon, ...room.polygon.holes].map(ring =>
-                        `M ${ring.map(point => `${point.x / scale},${point.y / scale}`).join(' L ')} Z`
-                    ).join(' ')
-                } />)}
-            </clipPath>
-        </defs>
-        <g clipPath={`url(#${clipId})`} opacity={.7 * annotationOpacity} aria-label="Strongest predicted same-floor beacon signal">
-            {images ? images.map(tile => <image
-                key={tile.key}
-                data-signal-tile={tile.key}
-                href={tile.href}
-                x={tile.x / scale}
-                y={tile.y / scale}
-                width={tile.width / scale}
-                height={tile.height / scale}
-                preserveAspectRatio="none"
-            />) : <g filter={`url(#${smoothId})`} shapeRendering="crispEdges">
-                <g transform={`scale(${1 / scale})`}>
-                    {tiles.map(tile => <g key={tile.key}>
-                        {tile.paths.map(({ color, path }) => <path key={color} fill={color} d={path} />)}
-                    </g>)}
-                </g>
-            </g>}
-        </g>
+    return <g pointerEvents="none" opacity={.7 * annotationOpacity} aria-label="Estimated classroom RSSI heatmap on a 1 by 1 metre grid" aria-busy={!images}>
+        {images?.map(tile => <image key={tile.key} data-signal-tile={tile.key} href={tile.href}
+            x={tile.x / scale} y={tile.y / scale} width={tile.width / scale} height={tile.height / scale} preserveAspectRatio="none" />)}
     </g>;
 });
