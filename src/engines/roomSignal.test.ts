@@ -1,3 +1,4 @@
+import {annotationLabelObjects,roomAnnotationShapes} from './roomAnnotationClusters.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {IW40_SETTINGS,IW40_CALIBRATION,roomOutsideSignal,roomSignalAtPoint,roomSignalGrid,roomSignalColor,signalRooms,measuredRssi,signalAt,configureRoomBeacon,generateRoomHeatmap,planRoomSignal} from './roomSignal.js';
@@ -562,5 +563,9 @@ test('background worker plans every differently sized classroom instead of only 
   assert.equal(restored.beacons[0].manual,true);
   assert.throws(()=>configureRoomBeacon(p,room,null,{add:true,position:{x:0,y:5}}),/inside its classroom/);
   assert.throws(()=>configureRoomBeacon(p,{...room,beacons:Array(3).fill(restored.beacons[0])},null,{add:true,position:{x:4,y:5}}),/Maximum 3/);
-  assert.equal(planRoomSignal(configureRoomBeacon(edited,restored,0,{remove:true})).rooms[0].beacons.length,0);
+  const deleted=configureRoomBeacon(edited,restored,0,{remove:true});
+  assert.equal(planRoomSignal(deleted).rooms[0].beacons.length,0);
+  const labels=p=>roomAnnotationShapes(annotationLabelObjects(p.objects));
+  assert.deepEqual(labels(deleted),labels(p),'deleting the final heatmap beacon retains the room name and polygon label');
+  assert.equal(labels(deleted)[0].name,'Class A');
  });

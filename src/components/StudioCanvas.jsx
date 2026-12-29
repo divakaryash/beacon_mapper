@@ -1,12 +1,11 @@
 import RoomAnnotationLabels from './RoomAnnotationLabels.jsx';
 import {apiFloorImage,alignApiFloorImage} from '../models/apiFloorPlans.js';
-import {signalRooms} from '../engines/roomSignal.js';
 import {annotationLabelObjects} from '../engines/roomAnnotationClusters.js';
 import {exportCanvasPng,downloadFile} from '../models/deploymentExport.js';
 import {roomBeaconExcel} from '../models/roomBeaconExcel.js';
 import ComputationLoader from './ComputationLoader.jsx';
 import {ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
-import RoomSignalOverlay from "./RoomSignalOverlay.jsx";
+import RoomSignalOverlay, {RoomSignalHeatmap} from "./RoomSignalOverlay.jsx";
 import CoverageSummary from "./CoverageSummary.jsx";
 import {
   MODEL_BEACON_COLOR, ANNOTATED_BEACON_COLOR, BEACON_DOT_RADIUS,
@@ -149,10 +148,9 @@ export default function StudioCanvas({ roomSignal, computationBusy, onGenerateHe
     const bottom=Math.min(rect.height*.25,Math.max(0,...[...bottomItems].map(n=>rect.bottom-n.getBoundingClientRect().top))+12);
     return fitImageView(bounds,rect.width,rect.height,top,bottom);
   }
-  const roomLabels=useMemo(()=>{
-    const signalIds=new Set(project.roomSignalSettings?.enabled?signalRooms(project).map(o=>o.id):[]);
-    return annotationLabelObjects(project.objects).filter(o=>!signalIds.has(o.id));
-  },[project.objects,project.roomSignalSettings?.enabled]);
+  const heatmapReady=!!(project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&!roomSignal.result?.error&&roomSignal.result?.rooms?.length);
+  useEffect(()=>{if(!heatmapReady)setAddingRoomBeacon(false);},[heatmapReady]);
+  const roomLabels=useMemo(()=>annotationLabelObjects(project.objects),[project.objects]);
 
   const [exporting,setExporting]=useState(false);
   async function saveScreenshot(){
@@ -587,7 +585,7 @@ const popupHeight = popupLines.length * 16 + 12;
 
       {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
 
-      {project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor signal at 1 m cell centres. Scenario: 12 dB concrete, open doors 0 dB. Missing door positions use a conservative unattenuated path.">
+      {heatmapReady&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor signal at 1 m cell centres. Scenario: 12 dB concrete, open doors 0 dB. Missing door positions use a conservative unattenuated path.">
         {/* <strong>Estimated signal strength (RSSI)</strong> */}
         <div className="room-signal-threshold"><span>−80 dBm threshold</span></div>
         <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}><i className="room-signal-threshold-marker" aria-hidden="true"/></div>
@@ -596,7 +594,7 @@ const popupHeight = popupLines.length * 16 + 12;
 
       </div>}
 
-      {project.roomSignalSettings?.enabled&&!project.temporaryHtmlDemo&&<div className="room-signal-actions">
+      {heatmapReady&&<div className="room-signal-actions">
         <button className="room-signal-add" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length} aria-pressed={addingRoomBeacon} onClick={()=>setAddingRoomBeacon(!addingRoomBeacon)}>{addingRoomBeacon?"Cancel room beacon placement":"Add room beacon"}</button>
         <button className="room-signal-download" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length||!!roomSignal.result?.error} onClick={()=>{try{downloadFile('room-beacons.xlsx',roomBeaconExcel(roomSignal.result));setMapError('');}catch(error){setMapError(error.message);}}}>Download room beacons Excel</button>
       </div>}
@@ -764,6 +762,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           {graphDrawing}
         </g>
 
+        <RoomSignalHeatmap annotationOpacity={effectiveOpacity} result={roomSignal.result} grids={roomSignal.grids} project={project}/>
         <RoomAnnotationLabels opacity={effectiveOpacity} rooms={roomLabels} viewUpdater={roomLabelsView} onSelect={onSelect} onZoomCluster={box=>{
           const rect=svgRef.current.getBoundingClientRect(),fitted=fitView(box.width,box.height,rect.width,rect.height);
           const width=Math.max(80,Math.min(fitted.width,viewRef.current.width/2));
@@ -798,7 +797,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           })}
         </g>}
 
-        <RoomSignalOverlay annotationOpacity={effectiveOpacity} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
+        <RoomSignalOverlay adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled} />
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
 
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && beaconView === "model" && project.layers.warnings?.visible && <g pointerEvents="none">

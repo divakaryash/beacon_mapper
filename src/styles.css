@@ -186,7 +186,7 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
 .left-panel .import-actions { background: #f8fafb; }
 
 .canvas-area { position: relative; }
-.map-import-error { position: absolute; top: 0; left: 0; right: 0; z-index: 5; margin: 0; padding: 1rem; color: #7f1d1d; background: #fef2f2; border: 1px solid #fca5a5; }
+.map-import-error { position: absolute; bottom: 24px; left: 20px; z-index: 5; max-width: calc(100% - 40px); margin: 0; padding: 12px 16px; color: #7f1d1d; background: #fef2f2; border: 1px solid #fca5a5; border-radius: 6px; box-shadow: 0 3px 12px rgb(30 50 70 / 15%); }
 
 .legend-restricted { background: #fbe2dc; border: 1px solid #dc5d50; }
 .polygon-legend .legend-void { background: #ede9fe; border-color: #7c3aed; }

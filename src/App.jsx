@@ -106,6 +106,11 @@ export default function App() {
   const [roomBeaconSelection,setRoomBeaconSelection]=useState(null);
   useEffect(()=>setRoomBeaconSelection(null),[project?.annotationFloor,project?.annotationData]);
   const [importError, setImportError] = useState("");
+  useEffect(()=>{
+    if(!importError)return;
+    const timeout=setTimeout(()=>setImportError(''),5000);
+    return ()=>clearTimeout(timeout);
+  },[importError]);
   const [importing, setImporting] = useState(false);
   const importRequest = useRef(0);
   const [importMode,setImportMode]=useState("annotated");
