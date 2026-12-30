@@ -5,7 +5,7 @@ import { compileFloorGeometry, geometryConflict, isVoidArea, validGraphIntervals
 const CATEGORIES = { 'Main Entry': 'Entrance', 'Exit Only': 'Exit', 'Store': 'Store', 'Outlet': 'Outlet', 'Lift': 'Lift', 'Escalator': 'Escalator', 'Escalator-up': 'Escalator', 'Escalator-down': 'Escalator', 'Stairs': 'Stairs', 'Steps': 'Stairs', 'Male Washroom': 'Washroom', 'Female Washroom': 'Washroom', 'Reception': 'Reception', 'ATM': 'ATM', 'Accessible Washroom': 'Washroom', 'Counter': 'Food Court' };
 export function analyzeVenueReference(reference, { drawingWidth, drawingHeight, cellSize = .6 } = {}) {
   const { alignment } = reference;
-  if (!alignment || !Array.isArray(reference.features) || reference.features.length > 10000 || ![drawingWidth, drawingHeight, cellSize, alignment.widthMeters].every(n => Number.isFinite(n) && n > 0))
+  if (!alignment || !Array.isArray(reference.features) || ![drawingWidth, drawingHeight, cellSize, alignment.widthMeters].every(n => Number.isFinite(n) && n > 0))
     throw new Error('Invalid venue reference or drawing dimensions.');
   const matrix = alignment.geoToNormalizedPdf, origin = alignment.origin;
   if (!Array.isArray(matrix) || matrix.length !== 3 || matrix.some(row => !Array.isArray(row) || row.length !== 2 || row.some(n => !Number.isFinite(n))) || !Array.isArray(origin) || origin.length !== 2 || origin.some(n => !Number.isFinite(n)))

@@ -18,7 +18,7 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
   const floors = [...new Set(project.graph.nodes.map(n => n.floorId))];
   const command = (action, data) => planner.command(action, data, {});
   const setting = (field, value) => result ? command("configure", { [field]: value }) : update({ ...project, planningSettings: { ...settings, [field]: value } });
-  return <section className="panel-section graph-panel deployment-panel">
+  return <section className="panel-section graph-panel deployment-panel" data-beacon-details="true">
 
     {selected&&<section className="panel-section" aria-label="Selected beacon properties" aria-live="polite">
       <h2>Beacon details</h2>

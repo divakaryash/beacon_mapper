@@ -26,7 +26,12 @@ const inPolygons = (point, polygons, bounds, index) => polygonCandidates(polygon
 });
 const inPaths = (point, paths) => paths.some(path => path.points.slice(1).some((b, i) => segmentProjection(point, path.points[i], b).distance <= path.width / 2 + EPS));
 export function selfIntersects(polygon) {
-  const points = polygon.length > 3 && Math.hypot(polygon[0].x - polygon.at(-1).x, polygon[0].y - polygon.at(-1).y) < EPS ? polygon.slice(0, -1) : polygon;
+  let end = polygon.length;
+  // Ignore repeated closing vertices for validation without changing the supplied geometry.
+  while (end > 3 && Math.hypot(polygon[0].x - polygon[end - 1].x, polygon[0].y - polygon[end - 1].y) < EPS) {
+    end--;
+  }
+  const points = end === polygon.length ? polygon : polygon.slice(0, end);
   for (let i = 0; i < points.length; i++)
     for (let j = i + 1; j < points.length; j++) {
       if (j === i + 1 || (i === 0 && j === points.length - 1))

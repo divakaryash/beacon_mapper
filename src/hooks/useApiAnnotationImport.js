@@ -38,7 +38,7 @@ export function useApiAnnotationImport({scope,onLoad}){
           await loadBuilding(available[0],controller);
         }
       }
-    }catch(e){if(!controller.signal.aborted)setError(e.message);}
+    }catch(e){if(!controller.signal.aborted&&e.name!=='AbortError')setError(e.message);}
     finally{if(request.current===controller)setBusy(false);}
   }
   function selectBuilding(id){setBuilding(id);setError('');if(scope&&id)load(id);}

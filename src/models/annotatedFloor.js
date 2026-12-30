@@ -1,14 +1,18 @@
 import polygonClipping from 'polygon-clipping';
 import { polygonArea } from '../engines/geometry.js';
 import { validateFloorPlanSetup } from './floorPlanSetup.js';
-export function annotationFeatures(payload) {
+export function rawAnnotationFeatures(payload) {
   const features = Array.isArray(payload) ? payload : payload?.features ?? payload?.data ?? payload?.mappingElements;
-  if (!Array.isArray(features) || !features.length || features.length > 10000)
-    throw new Error('Provide GeoJSON features, mappingElements, or an API data array (up to 10,000 features).');
+  if (!Array.isArray(features) || !features.length)
+    throw new Error('Provide non-empty GeoJSON features, mappingElements, or an API data array.');
+  return features;
+}
+export function annotationFeatures(payload) {
+  const features = rawAnnotationFeatures(payload);
   if (!payload?.mappingElements || !payload.masterGraph)
     return features;
   const graph = payload.masterGraph;
-  if (typeof graph !== 'object' || Array.isArray(graph) || Object.keys(graph).length > 10000)
+  if (typeof graph !== 'object' || Array.isArray(graph))
     throw new Error('Invalid masterGraph node collection.');
   const parseNode = key => {
     if (typeof key !== 'string')
@@ -35,26 +39,31 @@ export function annotationFeatures(payload) {
         continue;
       seen.add(pair);
       routes.push({ type: 'Feature', id: `master-route-${routes.length + 1}`, properties: { level: a.floor, lineCategory: 'waypoint', source: 'masterGraph' }, geometry: { type: 'LineString', coordinates: [a.coordinates, b.coordinates] } });
-      if (features.length + routes.length > 10000)
-        throw new Error('Annotation export exceeds the 10,000-feature import limit.');
     }
   }
   return [...features, ...routes];
 }
 export function annotationFloors(payload) {
   const features = annotationFeatures(payload);
-  if (!Array.isArray(features) || !features.length || features.length > 10000)
-    throw new Error('Provide a GeoJSON FeatureCollection, feature array, or API response with data (up to 10,000 features).');
+  if (!Array.isArray(features) || !features.length)
+    throw new Error('Provide a GeoJSON FeatureCollection, feature array, or API response with data.');
+  const floors = floorNumbers(features);
+  return { features, floors };
+}
+export function annotationFloorNumbers(payload) {
+  return floorNumbers(rawAnnotationFeatures(payload));
+}
+function floorNumbers(features) {
   const floors = [...new Set(features.filter(f => f?.geometry?.type === 'Polygon' && f.properties?.type !== 'Boundary').map(f => String(f.properties?.floor ?? f.properties?.level ?? '0')))];
   if (!floors.length)
     throw new Error('No annotated floor polygons found.');
   floors.sort((a,b)=>Number(a)-Number(b)||a.localeCompare(b,undefined,{numeric:true}));
-  return { features, floors };
+  return floors;
 }
 export function waypointRoutes(payload) {
   const features = annotationFeatures(payload);
-  if (!Array.isArray(features) || !features.length || features.length > 10000)
-    throw new Error('Provide waypoint JSON with up to 10,000 features.');
+  if (!Array.isArray(features) || !features.length)
+    throw new Error('Provide non-empty waypoint GeoJSON features.');
   const routes = features.filter(f => f.properties?.lineCategory === 'waypoint' && ['LineString', 'MultiLineString'].includes(f.geometry?.type));
   if (!routes.length)
     throw new Error('No waypoint LineString or MultiLineString features found.');
@@ -132,7 +141,7 @@ export function annotatedReference(payload, floor, values, routePayload = null) 
     throw new Error('Floor boundary is degenerate.');
   const ids = new Set();
   const warnings = [];
-  const repaired = selected.flatMap(feature => {
+  const repair = feature => {
     if (feature.geometry?.type !== "Polygon" || feature.properties?.type === "Boundary")
       return [feature];
     if (!feature.geometry.coordinates?.[0]?.length)
@@ -146,14 +155,16 @@ export function annotatedReference(payload, floor, values, routePayload = null) 
     if (!polygons.length)
       throw new Error(`Annotation polygon has no area: ${feature.id}`);
     return polygons.map((rings, index) => { const coordinates = rings.map(ring => ring.map(([x, y]) => [setup.longitude + x / setup.widthMeters / sx, setup.latitude + y / setup.heightMeters / sy])); return ({ ...feature, id: index ? `${feature.id}-part-${index}` : feature.id, geometry: { ...feature.geometry, coordinates } }); });
-  });
-  const normalized = repaired.map((feature, index) => {
+  };
+  const normalized = [];
+  for (const original of selected) for (const feature of repair(original)) {
+    const index = normalized.length;
     const sourceId = String(feature.id ?? feature._id ?? `annotation-${index}`);
     let id = sourceId;
     while (ids.has(id))
       id = `${id}-${index}`;
     ids.add(id);
-    return { ...feature, id, properties: { ...feature.properties, originalFeatureId: sourceId, floor: Number(floor) } };
-  });
+    normalized.push({ ...feature, id, properties: { ...feature.properties, originalFeatureId: sourceId, floor: Number(floor) } });
+  }
   return { uploaded: true, trustWaypointPaths: true, warnings, name: `Annotated floor ${floor}`, floor: Number(floor), features: normalized, alignment: { origin: [setup.longitude, setup.latitude], widthMeters: setup.widthMeters, geoToNormalizedPdf: [[sx, 0], [0, sy], [0, 0]], boundary, boundarySource: explicit ? 'Uploaded building boundary.' : 'Inferred convex outer boundary: review exterior gaps and courtyards before installing beacons.' } };
 }

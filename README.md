@@ -2,7 +2,25 @@
 
 A local-first engineering tool for modelling buildings and planning IW Beacon deployments. INPS runs entirely in the browser and deliberately has no backend, accounts, organizations, billing, or cloud services.
 
+## Install on Android and iPhone (PWA)
+
+The production build is installable as **Beacon Mapper**. The browser layout, drawing data, beacon placement and heatmap algorithms are shared with the installed app. No app-store package is needed for home-screen installation.
+
+1. Run `npm run build` and deploy **all of `dist/`**, including `sw.js`, `manifest.webmanifest` and `icons/`, at the existing HTTPS path `/beacon-mapper/`.
+2. Preserve SPA routing for `/beacon-mapper/all` and `/beacon-mapper/<environment>/<venue>`. Serve actual static assets before the HTML fallback. `sw.js` must return JavaScript, not the SPA HTML fallback; serve it and `index.html` with `Cache-Control: no-cache`. Serve the manifest as `application/manifest+json`.
+3. Open `/beacon-mapper/all` online once and allow the app files to finish caching. On Android Chrome, use **Install app / Add to Home screen**. On iPhone Safari, use **Share → Add to Home Screen**, with **Open as Web App** enabled when offered.
+
+The default home-screen launch opens `/beacon-mapper/all`. Venue links remain valid inside the service-worker scope. Development (`npm run dev`) does not register a service worker; use `npx vite preview --host 0.0.0.0` for local production checks. Localhost is allowed for desktop testing, but a phone visiting a laptop's LAN IP needs HTTPS for service-worker functionality.
+
+The service worker precaches only this build's application files, workers, manifest and icons. It never caches API responses, remote floor images or uploads. The application shell can reopen offline after successful installation; loading new buildings/floors, uncached images, OCR assets and API requests still requires a connection. Saved project storage remains in IndexedDB and is not cleared by updates. Installed-app storage may be separate from browser-tab storage on iOS; use the existing project exports when transferring work between them.
+
+Updates download in the background and wait for all app windows/tabs to close before activating. There is no forced reload of an editor. Only obsolete caches belonging to this app and scope are removed. The next launch uses the new build. The icon artwork is in `assets/pwa-icon-source.png`. Regenerate the Android and Apple icon sizes on macOS with `python3 scripts/generate-pwa-icons.py`; generated PNGs are included for deployment on any platform.
+
+Installation references: [web.dev PWA installation](https://web.dev/learn/pwa/installation), [Apple home-screen web apps](https://support.apple.com/guide/iphone/iphea86e5236/ios).
+
 ## Automatic initial deployment — current priority
+
+Annotation imports have no fixed feature-count ceiling. API responses and waypoint graphs are sent to the annotation worker in acknowledged batches of 250 records, with only one batch in flight. Geometry repair, validation and project normalization use the same routines as synchronous imports. The original source response stays on the UI side and is not copied back with the worker result. Large floor overviews and nearby SVG details still use the existing progressive rendering batches; no features are sampled or discarded. Invalid geometry and calculation-specific safety limits remain enforced. Actual capacity depends on available device memory and polygon complexity.
 
 Upload PDF/PNG/JPG/SVG to automatically infer enclosed walkable geometry and wall masks, trace building contours, generate an editable skeleton navigation graph, and run geometry-aware beacon placement plus coverage analysis. IW001, IW002… appear directly on the floor plan alongside paths, beacon counts, coverage and dead zones. Replacing the source starts a fresh draft. No additional UI features are planned until this core workflow is reliable.
 

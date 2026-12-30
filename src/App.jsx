@@ -1,5 +1,5 @@
 import {nameBeacons} from './models/beaconNames.js';
-import {preferredFloor} from './models/apiFloorPlans.js';
+import { dismissBeaconDetails } from './engines/beaconDetails.js';
 import {clientRoute} from './models/clientRoute.js';
 import {useApiAnnotationImport} from './hooks/useApiAnnotationImport.js';
 import ComputationLoader from './components/ComputationLoader.jsx';
@@ -7,9 +7,9 @@ import {useRoomSignal} from './hooks/useRoomSignal.js';
 import {configureRoomBeacon,prepareRoomHeatmap} from "./engines/roomSignal.js";
 import {beaconCountSummary} from "./models/beaconRules.js";
 import ApiAnnotationImport from "./components/ApiAnnotationImport.jsx";
-import {createManualAnnotationProject} from "./models/floorPlanOverlay.js";
+import { loadAnnotationInBatches } from "./models/loadAnnotationInBatches.js";
 import FloorPlanAlignment from "./components/FloorPlanAlignment.jsx";
-import {annotationFloors,annotationSetup} from "./models/annotatedFloor.js";
+import {annotationSetup,annotationFloorNumbers} from "./models/annotatedFloor.js";
 import {validateFloorPlanSetup} from "./models/floorPlanSetup.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import StudioCanvas from "./components/StudioCanvas.jsx";
@@ -106,6 +106,18 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
+    if (!beaconSelection && !roomBeaconSelection) return;
+    const dismiss = event => {
+      const popup = document.querySelector('[data-beacon-popup]');
+      if (!dismissBeaconDetails(event, popup?.getBoundingClientRect())) return;
+      setBeaconSelection(null);
+      setRoomBeaconSelection(null);
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    return () => document.removeEventListener('pointerdown', dismiss, true);
+  }, [beaconSelection, roomBeaconSelection]);
+
+  useEffect(() => {
     setSettingsOpen(false);
   }, [project?.annotationFloor, project?.apiMapContext?.buildingId]);
 
@@ -134,10 +146,18 @@ export default function App() {
   const [annotationData,setAnnotationData]=useState(null);
   const [waypointData,setWaypointData]=useState(null);
   const [annotationFloor,setAnnotationFloor]=useState("");
-  const mapFloors = useMemo(() => annotationData ? annotationFloors(annotationData).floors : [], [annotationData]);
+  const mapFloors = useMemo(() => annotationData ? annotationFloorNumbers(annotationData) : [], [annotationData]);
   const [floorLoading, setFloorLoading] = useState(false);
   const pendingFloor = useRef(null);
   const floorProjects=useRef(new Map());
+  const annotationImportController = useRef(null);
+  useEffect(() => () => annotationImportController.current?.abort(), []);
+  function annotationJob(options) {
+    annotationImportController.current?.abort();
+    const controller = new AbortController();
+    annotationImportController.current = controller;
+    return loadAnnotationInBatches(options, controller.signal);
+  }
   async function selectAnnotationFloor(floor){
     if (pendingFloor.current !== null || String(floor) === String(annotationFloor)) return;
     pendingFloor.current = String(floor);
@@ -145,22 +165,28 @@ export default function App() {
     // Paint the loader before synchronous floor preparation occupies the main thread.
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     try{
-      const setup=annotationSetup(annotationData,floor);
+      let setup;
       if(project?.annotationData===annotationData){
         floorProjects.current.set(project.annotationFloor,project);
-        const next=floorProjects.current.get(floor)||normalizeProject({
-          ...createManualAnnotationProject({apiMapContext:project.apiMapContext},annotationData,floor,waypointData),
-          layers:defaultLayers(),gridSize:20,snapToGrid:false
-        });
+        let next = floorProjects.current.get(floor);
+        if (next) {
+          ({ setup } = await annotationJob({ payload: annotationData, floor, inspectOnly: true }));
+        } else {
+          const result = await annotationJob({ payload: annotationData, routePayload: waypointData, floor,
+            imported: { apiMapContext: project.apiMapContext }, defaults: { layers: defaultLayers(), gridSize: 20, snapToGrid: false } });
+          setup = result.setup;
+          next = result.project;
+        }
         ++importRequest.current;
         setLiveProject(null);history.reset(next);
         setSelectedId(null);setGraphSelection(null);setBeaconSelection(null);setRoute(null);
         setTool(next.floorPlanOverlay?"alignMap":"select");
         setStatus(`Floor ${floor} loaded`);
       }
+      if (!setup) ({ setup } = await annotationJob({ payload: annotationData, floor, inspectOnly: true }));
       setUploadSetup(setup);setAnnotationFloor(floor);setImportError("");
       if (project?.annotationData !== annotationData) { pendingFloor.current = null; setFloorLoading(false); }
-    }catch(error){ pendingFloor.current = null; setFloorLoading(false); setImportError(error.message); }
+    }catch(error){ pendingFloor.current = null; setFloorLoading(false); if (error.name !== 'AbortError') setImportError(error.message); }
   }
   function floorReady(floor) {
     if (pendingFloor.current === String(floor)) {
@@ -168,17 +194,15 @@ export default function App() {
       setFloorLoading(false);
     }
   }
-  function loadAnnotationPayload(payload,importImmediately=false,apiMapContext=null){
-    const parsed=annotationFloors(payload);
-    const initialFloor=preferredFloor(parsed.floors,apiMapContext?.floorConfigs);
-    const setup=annotationSetup(payload,initialFloor);
+  async function loadAnnotationPayload(payload,importImmediately=false,apiMapContext=null){
+    const { floor: initialFloor, setup } = await annotationJob({ payload, floorConfigs: apiMapContext?.floorConfigs, inspectOnly: true });
     floorProjects.current.clear();setAnnotationData(payload);setWaypointData(null);
     setAnnotationFloor(initialFloor);setUploadSetup(setup);setImportMode("annotated");setImportError("");
     if(importImmediately)return importFloorPlan(pendingMap,{payload,floor:initialFloor,setup,apiMapContext});
   }
   const apiSource=useApiAnnotationImport({scope:client?clientLink:null,onLoad:(payload,context)=>loadAnnotationPayload(payload,true,context)});
   const annotationFields=<section>
-    <ApiAnnotationImport source={apiSource} floorConfigs={project?.apiMapContext?.floorConfigs||[]} disabled={importing || floorLoading} floors={annotationData?annotationFloors(annotationData).floors:[]} floor={annotationFloor} onFloorChange={selectAnnotationFloor}/>
+    <ApiAnnotationImport source={apiSource} floorConfigs={project?.apiMapContext?.floorConfigs||[]} disabled={importing || floorLoading} floors={mapFloors} floor={annotationFloor} onFloorChange={selectAnnotationFloor}/>
   </section>;
   const [uploadSetup,setUploadSetup]=useState({latitude:"",longitude:"",widthMeters:"",heightMeters:""});
   let uploadReady = false;
@@ -335,7 +359,10 @@ export default function App() {
       if(request!==importRequest.current)return;
       let next;
       if(annotated){
-        next=createManualAnnotationProject({...imported,apiMapContext:annotation?.apiMapContext},data,floor,annotation?null:waypointData);
+        const result = await annotationJob({ imported: { ...imported, apiMapContext: annotation?.apiMapContext }, payload: data, floor,
+          routePayload: annotation ? null : waypointData, defaults: base,
+          layers: { ...base.layers, navigationGraph: { visible: true, locked: false }, beacons: { visible: true, locked: false }, coverage: { visible: false, locked: false } } });
+        next = result.project;
       }else{
         imported.drawingHeightPixels=imported.drawingWidthPixels*setup.heightMeters/setup.widthMeters;
         const metersPerPixel=setup.widthMeters/imported.drawingWidthPixels;
@@ -343,7 +370,7 @@ export default function App() {
         next={...imported,name:file.name,widthMeters:setup.widthMeters,heightMeters:setup.heightMeters,geographicOrigin:{latitude:setup.latitude,longitude:setup.longitude},objects:detected.objects,graph:detected.graph,floorAnalysis:detected.analysis,autoPlanPending:false};
       }
       if(request!==importRequest.current)return;
-      history.reset(normalizeProject({...base,...next,layers:{...base.layers,navigationGraph:{visible:true,locked:false},beacons:{visible:true,locked:false},coverage:{visible:false,locked:false}}}));
+      history.reset(annotated ? next : normalizeProject({...base,...next,layers:{...base.layers,navigationGraph:{visible:true,locked:false},beacons:{visible:true,locked:false},coverage:{visible:false,locked:false}}}));
       setPendingMap(null);setSelectedId(null);setGraphSelection(null);setBeaconSelection(null);setRoute(null);
       floorProjects.current.clear();
       setTool(next.floorPlanOverlay?"alignMap":"select");
@@ -353,7 +380,7 @@ export default function App() {
     } finally { if (request === importRequest.current) setImporting(false); }
   }
 
-  async function reset() { ++importRequest.current;setImporting(false);await clearProject(); history.reset(null); setSelectedId(null); setStatus("No project loaded"); }
+  async function reset() { annotationImportController.current?.abort(); pendingFloor.current = null; setFloorLoading(false); ++importRequest.current;setImporting(false);await clearProject(); history.reset(null); setSelectedId(null); setStatus("No project loaded"); }
 
   const projectStats = useMemo(() => project ? {
     rooms: project.objects.filter((object) => object.type === "room").length,

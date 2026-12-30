@@ -1,4 +1,5 @@
 import { annotationService } from './scripts/annotation-service.mjs';
+import { pwaPlugin } from './scripts/pwa-plugin.mjs';
 import { defineConfig, loadEnv } from 'vite';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readdir } from 'node:fs/promises';
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_IWAY_DEV_API_KEY': JSON.stringify(env.Dev_Api_Key || env.VITE_IWAY_DEV_API_KEY || ''),
       'import.meta.env.VITE_IWAY_MAPS_API_KEY': JSON.stringify(env.Maps_Api_Key || env.VITE_IWAY_MAPS_API_KEY || ''),
-    }, plugins: [annotationService(), {
+    }, plugins: [pwaPlugin(), annotationService(), {
       name: 'local-ocr-assets',
       async configureServer(server) {
         const assets = await ocrAssets();

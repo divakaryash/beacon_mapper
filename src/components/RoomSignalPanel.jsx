@@ -10,7 +10,7 @@ export default function RoomSignalPanel({project,update,selection,setSelection,r
   useEffect(()=>{if(selected){setDraftPower(selected.txPower);setDraftInterval(String(selected.interval));setDraftX(selected.x.toFixed(2));setDraftY(selected.y.toFixed(2));}setError('');},[selection?.roomId,selection?.id,selection?.index,selected?.txPower,selected?.interval,selected?.x,selected?.y]);
   useEffect(()=>{if(selected) editorRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'});},[selection?.roomId,selection?.id,selection?.index]);
   function saveBeacon(config){try{update(configureRoomBeacon(project,selectedRoom,selectedIndex,config));setError('');if(config?.remove)setSelection?.(null);}catch(e){setError(e.message);}}
-  return <section className="panel-section" aria-label="Classroom beacon details">
+  return <section className="panel-section" aria-label="Classroom beacon details" data-beacon-details="true">
     <h2>Beacon details</h2>
     {selected?<section ref={editorRef} aria-label="Selected classroom beacon configuration">
       <h3>{selectedRoom.name} · beacon {selected.name||selectedIndex+1}</h3>
