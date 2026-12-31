@@ -28,6 +28,7 @@ import { clearProject, loadProject, saveProject } from "./storage/projectStore.j
 import {sampleMall,sampleFloorSvg} from "./samples/sampleMall.js";
 import { isPdf, readFloorPlan, analyzeImportedFloor, matchingFloorReference } from "./models/floorPlanImport.js";
 import {useDeploymentPlanner} from "./hooks/useDeploymentPlanner.js";
+import InstallAppButton from "./components/InstallAppButton.jsx";
 
 function LayersPanel({ project, update }) {
   const panelLayers = LAYERS.filter(layer => ['pois', 'beacons', 'coverage', 'warnings'].includes(layer.id));
@@ -410,14 +411,42 @@ export default function App() {
   if(clientLink.error)return <main className="welcome"><section className="welcome-card"><h1>Page doesn’t exist</h1><p role="alert">{clientLink.error}</p></section></main>;
 
   if (!project) return (
-    <main className="welcome">{(importing||apiSource.busy)&&<ComputationLoader/>}<section className="welcome-card">
-      <p className="eyebrow">{client?"Beacon planning":"INPS · Local planning workspace"}</p><h1>Load your building. Plan beacon placement.</h1>
-      {!client&&<p>Load your floor geometry and waypoints from the iway API. Generate beacons when you choose. Planning data stays in this browser; API imports contact the selected iway server.</p>}
-      <div className="phone-welcome-steps" aria-label="Planning workflow"><span><b>1</b> Location</span><span><b>2</b> Generate</span><span><b>3</b> Map view</span></div>
-      {annotationFields}
-      {importError && <p role="alert">{importError}</p>}
-    </section></main>
-  );
+    <main className="welcome">
+        {(importing || apiSource.busy) && <ComputationLoader />}
+
+        <section className="welcome-card">
+
+            <p className="eyebrow">
+                {client
+                    ? "Beacon planning"
+                    : "INPS · Local planning workspace"}
+            </p>
+
+            <h1>Load your building. Plan beacon placement.</h1>
+
+            {!client && (
+                <p>
+                    Load your floor geometry and waypoints from
+                    the iway API. Generate beacons when you choose.
+                    Planning data stays in this browser; API imports
+                    contact the selected iway server.
+                </p>
+            )}
+
+            <div className="phone-welcome-steps"
+                 aria-label="Planning workflow">
+                <span><b>1</b> Location</span>
+                <span><b>2</b> Generate</span>
+                <span><b>3</b> Map view</span>
+            </div>
+
+            {annotationFields}
+
+            {importError && <p role="alert">{importError}</p>}
+
+        </section>
+    </main>
+);
 
   return (
     <main className="app-shell">
@@ -436,7 +465,29 @@ export default function App() {
         </button>
         <div><p className="eyebrow">Indoor Navigation Planning Studio</p><h1>{project.name || "Untitled floor"}</h1></div>
         <div className="project-stats"><span>{projectStats.rooms} rooms</span><span>{projectStats.pois} POIs</span><span>{projectStats.objects} objects</span>{(project.beaconPlan||project.annotationData)&&<span>{beaconCountSummary(project)}</span>}</div>
-        <div className="header-actions"><button type="button" disabled={!history.canUndo} onClick={history.undo}>Undo</button><button type="button" disabled={!history.canRedo} onClick={history.redo}>Redo</button><span className="status">{status}</span></div>
+<div className="header-actions">
+
+    <InstallAppButton />
+
+    <button
+        type="button"
+        disabled={!history.canUndo}
+        onClick={history.undo}
+    >
+        Undo
+    </button>
+
+    <button
+        type="button"
+        disabled={!history.canRedo}
+        onClick={history.redo}
+    >
+        Redo
+    </button>
+
+    <span className="status">{status}</span>
+
+</div>
       </header>
 
       {settingsOpen && (

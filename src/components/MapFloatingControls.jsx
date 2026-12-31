@@ -24,11 +24,34 @@ export default function MapFloatingControls({ floors, floor, onFloorChange, busy
                         <path d={placing || moving ? 'M5 12l4 4L19 6' : 'M12 5v14M5 12h14'} />
                     </svg>
                 </button>
-                {menu === 'add' && <div id="map-beacon-actions" className="map-fab-menu">
-                    <button type="button" onClick={() => action(onPlace)}>Place beacon</button>
-                    {onPlaceRoom && <button type="button" onClick={() => action(onPlaceRoom)}>Place room beacon</button>}
-                    <button type="button" onClick={() => action(onMove)}>Move beacons</button>
-                </div>}
+                {menu === 'add' && (
+    <div id="map-beacon-actions" className="map-fab-menu">
+        <button type="button" onClick={() => action(onPlace)}>
+            Place beacon
+        </button>
+
+        {onPlaceRoom && (
+            <button
+                type="button"
+                onClick={() => {
+                    console.log('[RoomBeacon] Button clicked');
+                    console.log('[RoomBeacon] Callback:', onPlaceRoom);
+
+                    action((...args) => {
+                        console.log('[RoomBeacon] Callback executing', args);
+                        return onPlaceRoom(...args);
+                    });
+                }}
+            >
+                Place room beacon
+            </button>
+        )}
+
+        <button type="button" onClick={() => action(onMove)}>
+            Move beacons
+        </button>
+    </div>
+)}
                 {(placing || moving) && <span className="map-edit-hint" role="status">{moving ? 'Drag a beacon to move it · ✓ to finish' : 'Tap the map to place a beacon · ✓ to finish'}</span>}
             </div>
             <button className="map-fab map-view-fab" type="button" disabled={!planAvailable} aria-label={showingPlan ? 'Show annotated map' : 'Show floor plan'}

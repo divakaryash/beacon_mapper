@@ -442,31 +442,72 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
 
   function beginTouchGesture() {
     const svg = svgRef.current;
-    const [first, second] = [...touchPointers.current.values()];
+
+    if (!svg || touchPointers.current.size < 2) return;
+
+    // Remove inactive pointers and transfer active captures.
+    for (const [id] of touchPointers.current) {
+        try {
+            svg.setPointerCapture(id);
+        } catch (error) {
+            if (error.name !== "NotFoundError") throw error;
+
+            touchPointers.current.delete(id);
+
+            console.debug(
+                "[TouchGesture] Removed inactive pointer:",
+                id
+            );
+        }
+    }
+
+    if (touchPointers.current.size < 2) {
+        if (interaction.current?.mode === "touchGesture") {
+            interaction.current = null;
+        }
+        return;
+    }
+
+    const [first, second] = [
+        ...touchPointers.current.values()
+    ];
+
     const center = {
-      clientX: (first.clientX + second.clientX) / 2,
-      clientY: (first.clientY + second.clientY) / 2,
+        clientX: (first.clientX + second.clientX) / 2,
+        clientY: (first.clientY + second.clientY) / 2,
     };
+
     const active = interaction.current;
 
     if (active?.mode === "beaconMove") {
-      svg.querySelector(`[data-beacon-id="${active.beacon.id}"]`)?.removeAttribute("transform");
+        svg.querySelector(
+            `[data-beacon-id="${active.beacon.id}"]`
+        )?.removeAttribute("transform");
     }
 
     interaction.current = {
-      mode: "touchGesture",
-      view: { ...viewRef.current },
-      anchor: viewportToWorld(center, viewRef.current, viewportRect.current, rotationRef.current),
-      rotation: rotationRef.current,
-      distance: Math.max(1, Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY)),
-      angle: Math.atan2(second.clientY - first.clientY, second.clientX - first.clientX),
+        mode: "touchGesture",
+        view: { ...viewRef.current },
+        anchor: viewportToWorld(
+            center,
+            viewRef.current,
+            viewportRect.current,
+            rotationRef.current
+        ),
+        rotation: rotationRef.current,
+        distance: Math.max(
+            1,
+            Math.hypot(
+                second.clientX - first.clientX,
+                second.clientY - first.clientY
+            )
+        ),
+        angle: Math.atan2(
+            second.clientY - first.clientY,
+            second.clientX - first.clientX
+        ),
     };
-
-    for (const [id, pointer] of touchPointers.current) {
-      if (pointer.target.hasPointerCapture(id)) pointer.target.releasePointerCapture(id);
-      svg.setPointerCapture(id);
-    }
-  }
+}
 
   function handleTouchMove(event) {
     const pointer = touchPointers.current.get(event.pointerId);
@@ -525,7 +566,11 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
 
   function handlePointerDown(event) {
     const point = worldPoint(event);
-    if (tool === "pan" || spacePressed || event.button === 1) {
+   if (
+    (tool === "pan" && !addingRoomBeacon) ||
+    spacePressed ||
+    event.button === 1
+) {
       event.currentTarget.setPointerCapture(event.pointerId);
       interaction.current = { mode: "pan", clientX: event.clientX, clientY: event.clientY, view: { ...viewRef.current } };
       return;
@@ -1181,7 +1226,10 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           }} />
         </g>}
 
-        <RoomSignalOverlay views={annotationObjectsView} renderAll={exporting} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={beaconEditingDisabled || !movingBeacons} />
+        <RoomSignalOverlay views={annotationObjectsView} renderAll={exporting} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={
+    beaconEditingDisabled ||
+    (!movingBeacons && !addingRoomBeacon)
+} />
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
 
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && beaconView === "model" && project.layers.warnings?.visible && <g pointerEvents="none">
