@@ -620,3 +620,118 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
         font-size: 1.8rem;
     }
 }
+
+/* Guided phone workspace. The desktop layout continues to use its original controls. */
+.phone-guide-header, .phone-step-intro, .phone-guide-footer, .phone-card-title,
+.mobile-tools-slot, .mobile-generation-slot, .phone-view-intro, .phone-opacity-help,
+.phone-display-help, .phone-heatmap-heading, .phone-location-help, .phone-map-hint,
+.phone-action-label, .phone-action-description, .map-view-icon, .phone-welcome-steps { display: none; }
+.phone-guide-body, .phone-generation-step, .phone-view-step { display: contents; }
+@media (max-width: 600px) {
+  .app-header { background: #fff; border-bottom: 1px solid #dce5e4; }
+  .app-header h1 { color: #193e3b; font-size: 14px; }
+  .mobile-settings-button { color: #1c6559; background: #e9f3ee; border: 1px solid #d5e7dd; border-radius: 12px; }
+  .header-actions button { color: #62716f; background: #f4f7f6; border-radius: 8px; }
+  .left-panel { inset: 56px 0 0; width: 100%; padding: 0; border: 0; background: #f3f6f4; box-shadow: none; overflow: hidden; }
+  .left-panel.is-open { display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+  .phone-guide-header { display: block; padding: 20px 20px 16px; background: #fff; border-bottom: 1px solid #e2e9e5; }
+  .phone-guide-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .phone-kicker { display: block; color: #637b72; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; }
+  .phone-guide-title h2 { margin: 5px 0 0; font-size: 19px; color: #183d34; letter-spacing: -.4px; }
+  .phone-guide-title button { width: 40px; min-height: 40px; padding: 0; background: #f0f4f1; color: #426354; border: 0; border-radius: 50%; font-size: 26px; }
+  .phone-stepper { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; padding: 5px; background: #f1f5f2; border-radius: 14px; }
+  .phone-stepper button { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 8px 3px; min-width: 0; background: transparent; color: #64756d; font-size: 12px; border: 0; box-shadow: none; border-radius: 10px; }
+  .phone-stepper button span { display: grid; place-items: center; width: 20px; height: 20px; flex-shrink: 0; border: 1px solid #c8d4cc; border-radius: 50%; font-size: 10px; }
+  .phone-stepper button[aria-current] { color: #fff; background: #216650; box-shadow: 0 3px 8px #174a3426; }
+  .phone-stepper button[aria-current] span { background: #ffffff25; border-color: #ffffff65; }
+  .phone-guide-body { display: block; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px 20px; }
+  .phone-step-intro { display: block; margin-bottom: 22px; }
+  .phone-step-intro h2 { margin: 8px 0; font-size: 25px; line-height: 1.2; letter-spacing: -.6px; color: #1d352d; }
+  .phone-step-intro p, .phone-card-title p, .phone-view-intro p, .phone-heatmap-heading p { margin: 0; font-size: 13px; line-height: 1.65; color: #65746d; font-weight: 400; }
+  .phone-guide-body > .mobile-panel-close { display: none; }
+  .phone-location-step, .phone-generation-step, .phone-view-step { display: block; padding: 18px; margin: 0 0 16px; border: 1px solid #dfe7e1; background: #fff; border-radius: 18px; box-shadow: 0 3px 12px #203b2910; }
+  .left-panel:not([data-guide-step="1"]) .phone-location-step,
+  .left-panel:not([data-guide-step="2"]) .phone-generation-step,
+  .left-panel:not([data-guide-step="3"]) .phone-view-step { display: none; }
+  .phone-location-step .section-title, .phone-location-step .api-import-title { display: none; }
+  .phone-location-help { display: block; color: #617267; font-size: 13px; line-height: 1.6; margin: 0 0 20px; }
+  .left-panel label { font-size: 12px; color: #425d50; gap: 7px; margin-bottom: 18px; }
+  .left-panel input:not([type="checkbox"]):not([type="range"]), .left-panel select { min-height: 48px; padding: 12px; border-radius: 10px; border-color: #d6e1d9; background: #fafcfb; }
+  .phone-location-step button { width: 100%; margin-bottom: 20px; border-radius: 10px; padding: 12px; font-size: 13px; }
+  .venue-search { margin-bottom: 18px; }
+  .venue-search label { margin-bottom: 7px; }
+  .phone-card-title, .phone-heatmap-heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
+  .phone-card-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; color: #326d54; background: #edf5ee; border: 1px solid #d9e9dc; border-radius: 10px; font-size: 11px; font-weight: 800; }
+  .phone-card-title h3, .phone-heatmap-heading h3, .phone-view-intro h3 { margin: 0 0 5px; font-size: 16px; color: #233f30; }
+  .phone-generation-step .deployment-panel { border-bottom: 0; padding: 0; margin: 0; }
+  .phone-generation-step #beacon-placement-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .phone-generation-step #beacon-placement-form > p { grid-column: 1 / -1; }
+  .phone-generation-step #beacon-placement-form label { font-size: 11px; }
+  .phone-generation-step .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .phone-generation-step .button-row button { background: #f3f7f4; color: #45604e; border: 1px solid #d8e4da; border-radius: 9px; padding: 8px; font-size: 12px; }
+  .phone-generation-step .danger:disabled { display: none; }
+  .phone-generation-step .deployment-panel > .panel-section { border: 0; margin: 0; padding: 0; }
+  .phone-generation-step .deployment-panel > .check-label { display: none; }
+  .mobile-generation-slot { display: block; }
+  .mobile-generation-slot .beacon-top-actions { position: static; display: flex; flex-direction: column; align-items: stretch; max-width: none; width: 100%; margin: 12px 0 0; gap: 0; }
+  .mobile-generation-slot .generate-placement-button { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; width: 100%; padding: 15px 16px; border: 0; border-radius: 12px; background: #216650; color: #fff; text-align: left; white-space: normal; font-size: 14px; box-shadow: 0 4px 10px #2166501f; }
+  .phone-action-label, .phone-action-description { display: block; }
+  .phone-action-description { font-size: 11px; line-height: 1.5; opacity: .8; font-weight: 400; }
+  .desktop-action-label, .map-view-text { display: none; }
+  .phone-heatmap-heading { margin: 24px 0 16px; padding-top: 24px; border-top: 1px solid #e5ebe7; }
+  .phone-heatmap-heading .phone-card-icon { color: #816137; background: #fcf5e9; border-color: #eee0c7; }
+  .mobile-generation-slot .generate-placement-button:nth-of-type(2) { color: #72572e; background: #fbf5e9; border: 1px solid #e5d5b4; box-shadow: none; }
+  .mobile-generation-slot .beacon-summary-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 20px; padding: 12px 0 0; border: 0; border-top: 1px solid #e5ebe7; border-radius: 0; box-shadow: none; background: transparent; font-size: 11px; }
+  .mobile-tools-slot .map-interface, .mobile-tools-slot .map-interface.is-open { position: static; display: flex; flex-direction: column; max-height: none; width: 100%; padding: 0; margin: 0; gap: 18px; overflow: visible; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+  .phone-view-intro { display: block; order: -2; }
+  .mobile-tools-slot .map-controls { position: static; display: flex; flex-direction: column; align-items: stretch; order: -1; width: 100%; max-width: none; gap: 0; padding: 0; margin: 0; }
+  .mobile-tools-slot .annotation-opacity-control { display: grid; grid-template-columns: 1fr auto; width: 100%; margin: 0; padding: 18px 0 0; }
+  .mobile-tools-slot .annotation-opacity-control span { grid-row: 1; grid-column: 1; font-size: 13px; }
+  .mobile-tools-slot .annotation-opacity-control output { grid-row: 1; grid-column: 2; font-size: 12px; color: #216650; background: #edf5ef; padding: 4px 8px; border-radius: 6px; }
+  .mobile-tools-slot .annotation-opacity-control input { grid-row: 2; grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: #216650; padding: 0; }
+  .phone-opacity-help { display: block; margin-bottom: 20px; }
+  .phone-opacity-help > div { display: flex; justify-content: space-between; color: #66766c; font-size: 11px; }
+  .phone-opacity-help p, .phone-display-help { font-size: 12px; line-height: 1.6; color: #77847b; margin: 12px 0 0; }
+  .mobile-tools-slot .beacon-layout-toggle, .mobile-tools-slot .map-beacon-ids { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; width: 100%; min-height: 58px; border-top: 1px solid #e5ebe7; margin: 0; padding: 12px 0; font-size: 13px; color: #3c5144; }
+  .mobile-tools-slot .map-beacon-ids input { width: 18px; height: 18px; accent-color: #216650; }
+  .phone-display-help { display: block; margin: 0; }
+  .mobile-tools-slot .room-signal-legend, .mobile-tools-slot .room-signal-actions { position: static; width: 100%; max-width: none; margin: 0; }
+  .mobile-tools-slot .room-signal-actions { display: grid; gap: 8px; }
+  .mobile-tools-slot .room-signal-actions button { width: 100%; white-space: normal; font-size: 12px; border-radius: 10px; }
+  .phone-secondary-tools { font-size: 13px; }
+  .phone-guide-footer { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 14px 20px max(14px,env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #dde7df; }
+  .phone-guide-footer button { min-height: 48px; padding: 12px 16px; border-radius: 12px; font-size: 13px; background: #216650; color: #fff; }
+  .phone-guide-footer .phone-step-back { color: #5a7060; background: #f0f5f1; box-shadow: none; }
+  .mobile-map-actions { justify-content: flex-end; }
+  .mobile-map-actions > button:first-child { display: none; }
+  .mobile-map-actions button { border-radius: 12px; font-size: 12px; }
+  .map-view-icon { display: block; width: 24px; height: 24px; }
+  .map-view-fab { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
+  .phone-map-hint { display: block; position: absolute; bottom: max(20px,env(safe-area-inset-bottom)); left: 12px; max-width: calc(100% - 88px); padding: 8px 12px; border: 1px solid #dbe4dd; border-radius: 20px; color: #607166; background: #fffffff0; font-size: 10px; pointer-events: none; }
+  .phone-map-hint span { margin: 0 5px; color: #a2b1a6; }
+  .welcome { padding: 20px; background: #f3f6f4; }
+  .welcome-card { padding: 28px 22px; width: 100%; border-radius: 22px; text-align: left; box-shadow: 0 12px 40px #254e3712; }
+  .welcome-card h1 { font-size: 29px; line-height: 1.15; letter-spacing: -.8px; color: #1d3e2d; }
+  .welcome-card > p:not(.eyebrow) { font-size: 13px; line-height: 1.7; }
+  .welcome-card .api-import-title { margin: 26px 0 12px; font-size: 17px; }
+  .welcome-card label { margin-top: 16px; text-align: left; font-size: 12px; }
+  .welcome-card input, .welcome-card select { min-height: 48px; padding: 12px; border-radius: 10px; font-size: 16px; }
+  .welcome-card button { min-height: 46px; padding: 12px; border-radius: 10px; font-size: 13px; width: 100%; }
+}
+
+@media (max-width: 600px) {
+  .phone-welcome-steps { display: flex; justify-content: space-between; gap: 8px; margin: 22px 0; padding: 12px 0; border-block: 1px solid #e2e9e4; color: #65796d; font-size: 11px; }
+  .phone-welcome-steps span { display: flex; gap: 5px; align-items: center; }
+  .phone-welcome-steps b { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: #eef4ef; color: #3b6c50; }
+  .phone-welcome-steps span:first-child { color: #216650; font-weight: 700; }
+  .mobile-tools-slot .annotation-opacity-control { border: 0; border-radius: 0; padding-inline: 0; }
+  .mobile-tools-slot .beacon-layout-toggle, .mobile-tools-slot .map-beacon-ids { border: 0; border-top: 1px solid #e5ebe7; border-radius: 0; }
+  .mobile-tools-slot .beacon-layout-switch { flex-shrink: 0; }
+  .mobile-tools-slot .beacon-layout-toggle input:checked + .beacon-layout-switch { background: #216650; }
+}
+
+/* Keep the phone-only view icon out of the desktop SVG canvas rules. */
+.map-floating-controls .map-view-icon { display: none; width: 24px; height: 24px; }
+@media (max-width: 600px) {
+  .map-floating-controls .map-view-icon { display: block; width: 24px; height: 24px; }
+}

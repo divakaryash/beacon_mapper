@@ -3,7 +3,7 @@ import { downloadFile } from "../models/deploymentExport.js";
 import { beaconLabel, nearbyBeacons, annotatedBeaconPositions } from "../models/beaconRules.js";
 import React, { useEffect, useState } from "react";
 import { DEFAULT_PLANNING_SETTINGS } from "../engines/deploymentPlanner.js";
-export default function BeaconPanel({ project, tool, update, setTool, selection, setSelection, planner, error, focus }) {
+export default function BeaconPanel({ project, tool, update, setTool, selection, setSelection, planner, error, focus, onGenerated }) {
   const result = project.beaconPlan, settings = { ...DEFAULT_PLANNING_SETTINGS, ...project.planningSettings };
   const [exportError, setExportError] = useState("");
   const [minimum, setMinimum] = useState(String(settings.minimumSpacing)), [maximum, setMaximum] = useState(String(settings.maximumSpacing));
@@ -34,6 +34,7 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
       event.preventDefault();
       if (!planner.busy && validRange) {
         command("generate", { minimumSpacing: min, maximumSpacing: max, spacing: (min + max) / 2 });
+        onGenerated?.();
       }
     }}>
     <label>Minimum spacing (m)<input type="number" required min="0.000001" step="any" value={minimum} onChange={e => setMinimum(e.target.value)} /></label>

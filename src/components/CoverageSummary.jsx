@@ -37,10 +37,13 @@ export default function CoverageSummary({project, busy, onGenerateHeatmap}) {
   return <>
     <div className="beacon-top-actions">
       <button className="generate-placement-button" type="submit" form="beacon-placement-form" disabled={busy}>
-        Generate placement
+        <span className="desktop-action-label">Generate placement</span><span className="phone-action-label">Generate beacon placement</span>
+        <small className="phone-action-description">Place navigation beacons along waypoint paths</small>
       </button>
+      <div className="phone-heatmap-heading"><span className="phone-card-icon">02</span><div><h3>Room heatmap</h3><p>Estimate room coverage using a separate room-beacon layout. Navigation placement stays unchanged.</p></div></div>
       <button className="generate-placement-button" type="button" onClick={onGenerateHeatmap} disabled={busy||!onGenerateHeatmap}>
         Generate heatmap
+        <small className="phone-action-description">Estimate room signal coverage</small>
       </button>
     <div className="beacon-summary-toolbar" aria-label="Beacon totals and coverage">
       <span className="model-beacon-total">Waypoint beacons: <strong>{result?.beacons.length || 0}</strong></span>

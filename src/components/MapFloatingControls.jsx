@@ -33,7 +33,10 @@ export default function MapFloatingControls({ floors, floor, onFloorChange, busy
             </div>
             <button className="map-fab map-view-fab" type="button" disabled={!planAvailable} aria-label={showingPlan ? 'Show annotated map' : 'Show floor plan'}
                 title={planAvailable ? 'Switch between floor plan and annotations' : 'A calibrated floor plan is not available'} aria-pressed={showingPlan} onClick={onTogglePlan}>
-                {showingPlan ? 'Annotated' : 'Plan'}
+                <span className="map-view-text">{showingPlan ? 'Annotated' : 'Plan'}</span>
+                <svg className="map-view-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                    {showingPlan ? <><path d="M3 7l6-3 6 3 6-3v16l-6 3-6-3-6 3z" transform="translate(0 -2)"/><path d="M9 2v16M15 5v16"/><circle cx="15" cy="10" r="2"/></> : <><path d="M4 3h16v18H4zM4 11h9V3M13 11v10M13 16h7"/></>}
+                </svg>
             </button>
             <button className="map-fab map-floor-fab" type="button" disabled={busy || !floors.length} aria-label="Switch floor"
                 aria-expanded={menu === 'floors'} aria-controls="map-floor-options" onClick={() => setMenu(menu === 'floors' ? null : 'floors')}>

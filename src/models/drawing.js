@@ -10,12 +10,12 @@ export const LAYERS = [
   { id: "voidAreas", label: "Void Areas", color: "#7c3aed" },
   { id: "restrictedAreas", label: "Restricted Areas", color: "#dc5d50" },
   { id: "navigationGraph", label: "Navigation Graph", color: "#8b5cf6" },
-  { id: "pois", label: "POIs", color: "#d97706" },
+  // { id: "pois", label: "POIs", color: "#d97706" },
   { id: "beacons", label: "Beacons", color: "#0891b2" },
   { id: "navigationBeacons", label: "Navigation Beacons", color: "#0891b2" },
   { id: "disabledBeacons", label: "Disabled Beacons", color: "#94a3b8" },
-  { id: "coverage", label: "Coverage", color: "#7c3aed" },
-  { id: "warnings", label: "Warnings", color: "#dc2626" },
+  // { id: "coverage", label: "Coverage", color: "#7c3aed" },
+  // { id: "warnings", label: "Warnings", color: "#dc2626" },
 ];
 export const TOOLS = [
   ["alignMap", "Floor overlay", "F"], ["select", "Select", "V"], ["move", "Move", "M"], ["pan", "Pan", "H"], ["rectangle", "Rectangle", "R"],

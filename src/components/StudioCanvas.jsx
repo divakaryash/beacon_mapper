@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import MapFloatingControls from './MapFloatingControls.jsx';
 import ProgressiveMapLayer from './ProgressiveMapLayer.jsx';
 import { waypointOverviewPaths, beaconDisplayKey, displayedBeaconLayers } from '../engines/progressiveRendering.js';
@@ -131,7 +132,7 @@ function FloorPlan({ project, source }) {
   return <image className={`floor-source ${project.floorAnalysis?.method === "aligned-venue-reference" ? "reference-source" : ""}`} href={source} x="0" y="0" width={width} height={height} preserveAspectRatio="none" style={{opacity:1}} />;
 }
 
-export default function StudioCanvas({ floorLoading = false, onFloorReady, floors = [], floor, onFloorChange, onToolChange, roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange, onBeaconLabelsChange }) {
+export default function StudioCanvas({ mobileGenerationTarget, mobileToolsTarget, onMobileToolsClose, floorLoading = false, onFloorReady, floors = [], floor, onFloorChange, onToolChange, roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange, onBeaconLabelsChange }) {
   const svgRef = useRef(null);
   const roomLabelsView=useRef(null);
   const annotationObjectsView = useRef(new Set());
@@ -142,6 +143,13 @@ export default function StudioCanvas({ floorLoading = false, onFloorReady, floor
   useEffect(() => { setBeaconMoveEnabled(false); setAddingRoomBeacon(false); }, [project.annotationFloor, project.apiMapContext?.buildingId]);
   const [fullscreen, setFullscreen] = useState(false);
   const [mapToolsOpen, setMapToolsOpen] = useState(false);
+  const [phoneLayout,setPhoneLayout]=useState(()=>window.matchMedia('(max-width: 600px)').matches);
+  useEffect(()=>{
+    const media=window.matchMedia('(max-width: 600px)');
+    const change=()=>setPhoneLayout(media.matches);
+    media.addEventListener('change',change);
+    return ()=>media.removeEventListener('change',change);
+  },[]);
   const touchPointers = useRef(new Map());
   const [mapError, setMapError] = useState("");
   const [displayLoading, setDisplayLoading] = useState('');
@@ -851,6 +859,101 @@ const popupHeight = popupLines.length * 16 + 12;
       </title>
     </g>} />
   </g>;
+  const mapInterface=(<>
+      <div
+        id="map-tools-panel"
+        className={`map-interface${mapToolsOpen ? " is-open" : ""}`}
+        onClick={event => {
+          if (event.target.closest(".generate-placement-button, .room-signal-add")) {
+            setMapToolsOpen(false);onMobileToolsClose?.();
+          }
+        }}
+      >
+      <div className="phone-view-intro"><h3>Map appearance</h3><p>Adjust the map without changing your beacon placement.</p></div>
+      {!phoneLayout && !project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
+
+      {heatmapReady&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor signal at 1 m cell centres. Scenario: 12 dB concrete, open doors 0 dB. Missing door positions use a conservative unattenuated path.">
+        {/* <strong>Estimated signal strength (RSSI)</strong> */}
+        <div className="room-signal-threshold"><span>−80 dBm threshold</span></div>
+        <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}><i className="room-signal-threshold-marker" aria-hidden="true"/></div>
+        <div className="room-signal-scale"><span>≥ −45 dBm</span><span>≤ −100 dBm</span></div>
+        <div className="room-signal-description"><span><b>Stronger · ≥ −80 dBm</b>{/* <br/>Yellow → green → cyan → blue */}</span><span><b>Weaker · &lt; −80 dBm</b>{/* <br/>Blue → purple → pale */}</span></div>
+
+      </div>}
+
+      {heatmapReady&&<div className="room-signal-actions">
+        <button className="room-signal-add" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length} aria-pressed={addingRoomBeacon} onClick={()=>setAddingRoomBeacon(!addingRoomBeacon)}>{addingRoomBeacon?"Cancel room beacon placement":"Add room beacon"}</button>
+        <button className="room-signal-download" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length||!!roomSignal.result?.error} onClick={()=>{try{downloadFile('room-beacons.xlsx',roomBeaconExcel(roomSignal.result));setMapError('');}catch(error){setMapError(error.message);}}}>Download room beacons Excel</button>
+      </div>}
+
+      <div className="map-controls">
+        <label className="annotation-opacity-control" title={apiImage||source?'Fade annotations to reveal the aligned floor plan':'A calibrated floor plan is needed to blend layers'}>
+          <output>{Math.round(effectiveOpacity*100)}%</output>
+          <input aria-label="Annotation opacity" type="range" min="0" max="100" step="1" value={effectiveOpacity*100} disabled={!apiImage&&!source} onChange={e=>setAnnotationOpacity(Number(e.target.value)/100)}/>
+          <span>Opacity</span>
+        </label>
+        <div className="phone-opacity-help"><div><span>Floor plan</span><span>Annotations</span></div><p>{apiImage||source?'Slide left to reveal the floor plan. Slide right for clearer annotations.':'Opacity becomes available when this floor has a calibrated floor-plan image.'}</p></div>
+        {/* <button type="button" title="Reset map rotation" onClick={() => { stopCameraAnimation(); rotateMap(0); }}>
+          Reset rotation · <span data-map-rotation>{Math.round(rotationRef.current)}</span>°
+        </button> */}
+        {/* <button type="button" disabled={computationBusy||exporting} onClick={saveScreenshot}>{exporting?"Saving screenshot…":"Save floor plan PNG"}</button> */}
+        {/* <button type="button" onClick={toggleFullscreen}>
+          {fullscreen ? "Exit fullscreen" : "Fullscreen"}
+        </button> */}
+
+        <label className="beacon-layout-toggle">
+          <input
+            type="checkbox"
+            role="switch"
+            disabled={showHtmlDemo} checked={beaconView === "both" && !annotatedBeaconsOnly}
+            onChange={event => {
+              const value = event.target.checked ? 'both' : 'model';
+              changeBeaconDisplay({ beaconView: value, annotatedBeaconsOnly: false }, () => onBeaconViewChange(value), 'Loading beacon layouts…');
+            }}
+          />
+          <span className="beacon-layout-switch" aria-hidden="true" />
+          Both layouts
+        </label>
+
+        <label className="check-label map-beacon-ids">
+          <input type="checkbox" checked={project.beaconLabelsVisible === true} onChange={event => {
+            const value = event.target.checked;
+            changeBeaconDisplay({ beaconLabelsVisible: value }, () => onBeaconLabelsChange?.(value), 'Updating beacon IDs…');
+          }} />
+          Show beacon IDs
+        </label>
+
+        <label className="beacon-layout-toggle">
+          <input type="checkbox" role="switch" disabled={showHtmlDemo} checked={annotatedBeaconsOnly} onChange={event => {
+            const value = event.target.checked;
+            changeBeaconDisplay({ annotatedBeaconsOnly: value }, () => onAnnotatedBeaconsChange(value), 'Loading annotated beacons…');
+          }} />
+          <span className="beacon-layout-switch" aria-hidden="true" />
+          Show annotated beacons
+        </label>
+        <p className="phone-display-help">Annotated beacons are existing imported positions. This setting follows you across every floor in the building.</p>
+
+        {/* <button type="button" disabled={demoBusy || !project.graph.edges.length} onClick={() => onGenerateHtmlDemo({})}>Generate HTML demo</button>
+        {htmlDemo && <>
+          <label className="beacon-layout-toggle">
+            <input type="checkbox" role="switch" checked={showHtmlDemo} onChange={e=>onShowHtmlDemo(e.target.checked)} />
+            <span className="beacon-layout-switch" aria-hidden="true" />HTML demo placement
+          </label>
+          <small role="status">Model: {htmlDemo.modelCount} · HTML: {htmlDemo.beacons.length} beacons · Demo settings: min {htmlDemo.settings.minD} m / coverage {htmlDemo.settings.maxD} m</small>
+          <button type="button" disabled={demoBusy} onClick={() => onGenerateHtmlDemo({minD:project.planningSettings?.minimumSpacing??6,maxD:project.planningSettings?.maximumSpacing??10})}>Compare using current distances</button>
+          {showHtmlDemo && <small>Temporary preview · model placement retained · waypoint-only · LOS exception enabled{htmlDemo.inferredPriorities ? ' · POI priorities inferred where absent' : ''}</small>}
+        </>} */}
+
+        {displayedCoverage.error && <small role="alert">Coverage unavailable: {displayedCoverage.error}</small>}
+
+        {!["model", "data", "both"].includes(beaconView) && comparison && !comparison.error && <small role="status">{comparison.actual} annotated · {comparison.planned} active model · {comparison.missingBeacons.length} missing matches · {comparison.extraBeacons.length} extra</small>}
+
+
+      </div>
+
+      </div>
+
+  </>);
   return (
     <div ref={containerRef} className={`studio-canvas ${project.floorAnalysis ? "reference-canvas" : ""} ${tool === "pan" || spacePressed ? "is-panning" : ""}`}>
 
@@ -895,95 +998,9 @@ const popupHeight = popupLines.length * 16 + 12;
         </button>
       </div>
 
-      <div
-        id="map-tools-panel"
-        className={`map-interface${mapToolsOpen ? " is-open" : ""}`}
-        onClick={event => {
-          if (event.target.closest(".generate-placement-button, .room-signal-add")) {
-            setMapToolsOpen(false);
-          }
-        }}
-      >
-      {!project.temporaryHtmlDemo && <CoverageSummary project={project} busy={beaconEditingDisabled} onGenerateHeatmap={onGenerateHeatmap} />}
-
-      {heatmapReady&&<div className="room-signal-legend" aria-label="Estimated RSSI colour scale" title="Strongest same-floor signal at 1 m cell centres. Scenario: 12 dB concrete, open doors 0 dB. Missing door positions use a conservative unattenuated path.">
-        {/* <strong>Estimated signal strength (RSSI)</strong> */}
-        <div className="room-signal-threshold"><span>−80 dBm threshold</span></div>
-        <div className="room-signal-colors" style={{background:`linear-gradient(to right, ${ROOM_SIGNAL_COLOR_STOPS.map(s=>`rgb(${s.color.join(',')}) ${(-45-s.rssi)/55*100}%`).join(', ')})`}}><i className="room-signal-threshold-marker" aria-hidden="true"/></div>
-        <div className="room-signal-scale"><span>≥ −45 dBm</span><span>≤ −100 dBm</span></div>
-        <div className="room-signal-description"><span><b>Stronger · ≥ −80 dBm</b>{/* <br/>Yellow → green → cyan → blue */}</span><span><b>Weaker · &lt; −80 dBm</b>{/* <br/>Blue → purple → pale */}</span></div>
-
-      </div>}
-
-      {heatmapReady&&<div className="room-signal-actions">
-        <button className="room-signal-add" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length} aria-pressed={addingRoomBeacon} onClick={()=>setAddingRoomBeacon(!addingRoomBeacon)}>{addingRoomBeacon?"Cancel room beacon placement":"Add room beacon"}</button>
-        <button className="room-signal-download" type="button" disabled={beaconEditingDisabled||!roomSignal.result?.rooms?.length||!!roomSignal.result?.error} onClick={()=>{try{downloadFile('room-beacons.xlsx',roomBeaconExcel(roomSignal.result));setMapError('');}catch(error){setMapError(error.message);}}}>Download room beacons Excel</button>
-      </div>}
-
-      <div className="map-controls">
-        <label className="annotation-opacity-control" title={apiImage||source?'Fade annotations to reveal the aligned floor plan':'A calibrated floor plan is needed to blend layers'}>
-          <output>{Math.round(effectiveOpacity*100)}%</output>
-          <input aria-label="Annotation opacity" type="range" min="0" max="100" step="1" value={effectiveOpacity*100} disabled={!apiImage&&!source} onChange={e=>setAnnotationOpacity(Number(e.target.value)/100)}/>
-          <span>Opacity</span>
-        </label>
-        {/* <button type="button" title="Reset map rotation" onClick={() => { stopCameraAnimation(); rotateMap(0); }}>
-          Reset rotation · <span data-map-rotation>{Math.round(rotationRef.current)}</span>°
-        </button> */}
-        {/* <button type="button" disabled={computationBusy||exporting} onClick={saveScreenshot}>{exporting?"Saving screenshot…":"Save floor plan PNG"}</button> */}
-        {/* <button type="button" onClick={toggleFullscreen}>
-          {fullscreen ? "Exit fullscreen" : "Fullscreen"}
-        </button> */}
-
-        <label className="beacon-layout-toggle">
-          <input
-            type="checkbox"
-            role="switch"
-            disabled={showHtmlDemo} checked={beaconView === "both" && !annotatedBeaconsOnly}
-            onChange={event => {
-              const value = event.target.checked ? 'both' : 'model';
-              changeBeaconDisplay({ beaconView: value, annotatedBeaconsOnly: false }, () => onBeaconViewChange(value), 'Loading beacon layouts…');
-            }}
-          />
-          <span className="beacon-layout-switch" aria-hidden="true" />
-          Both layouts
-        </label>
-
-        <label className="check-label map-beacon-ids">
-          <input type="checkbox" checked={project.beaconLabelsVisible === true} onChange={event => {
-            const value = event.target.checked;
-            changeBeaconDisplay({ beaconLabelsVisible: value }, () => onBeaconLabelsChange?.(value), 'Updating beacon IDs…');
-          }} />
-          Show beacon IDs
-        </label>
-
-        <label className="beacon-layout-toggle">
-          <input type="checkbox" role="switch" disabled={showHtmlDemo} checked={annotatedBeaconsOnly} onChange={event => {
-            const value = event.target.checked;
-            changeBeaconDisplay({ annotatedBeaconsOnly: value }, () => onAnnotatedBeaconsChange(value), 'Loading annotated beacons…');
-          }} />
-          <span className="beacon-layout-switch" aria-hidden="true" />
-          Show annotated beacons
-        </label>
-
-        {/* <button type="button" disabled={demoBusy || !project.graph.edges.length} onClick={() => onGenerateHtmlDemo({})}>Generate HTML demo</button>
-        {htmlDemo && <>
-          <label className="beacon-layout-toggle">
-            <input type="checkbox" role="switch" checked={showHtmlDemo} onChange={e=>onShowHtmlDemo(e.target.checked)} />
-            <span className="beacon-layout-switch" aria-hidden="true" />HTML demo placement
-          </label>
-          <small role="status">Model: {htmlDemo.modelCount} · HTML: {htmlDemo.beacons.length} beacons · Demo settings: min {htmlDemo.settings.minD} m / coverage {htmlDemo.settings.maxD} m</small>
-          <button type="button" disabled={demoBusy} onClick={() => onGenerateHtmlDemo({minD:project.planningSettings?.minimumSpacing??6,maxD:project.planningSettings?.maximumSpacing??10})}>Compare using current distances</button>
-          {showHtmlDemo && <small>Temporary preview · model placement retained · waypoint-only · LOS exception enabled{htmlDemo.inferredPriorities ? ' · POI priorities inferred where absent' : ''}</small>}
-        </>} */}
-
-        {displayedCoverage.error && <small role="alert">Coverage unavailable: {displayedCoverage.error}</small>}
-
-        {!["model", "data", "both"].includes(beaconView) && comparison && !comparison.error && <small role="status">{comparison.actual} annotated · {comparison.planned} active model · {comparison.missingBeacons.length} missing matches · {comparison.extraBeacons.length} extra</small>}
-
-
-      </div>
-
-      </div>
+      {phoneLayout && mobileToolsTarget ? createPortal(mapInterface,mobileToolsTarget) : mapInterface}
+      {phoneLayout && mobileGenerationTarget && !project.temporaryHtmlDemo && createPortal(<CoverageSummary project={project} busy={beaconEditingDisabled||computationBusy} onGenerateHeatmap={()=>{if(onGenerateHeatmap()!==false)onMobileToolsClose?.();}}/>,mobileGenerationTarget)}
+      <div className="phone-map-hint">Drag to pan <span>·</span> Pinch to zoom</div>
 
       {sourceWaypoints.error && <p className="map-status" role="alert">{sourceWaypoints.error}</p>}
       {comparison?.error && <p className="map-status" role="alert">

@@ -5,7 +5,8 @@ import VenueSearch from './VenueSearch.jsx';
 export default function ApiAnnotationImport({disabled,source,floors,floor,floorConfigs=[],onFloorChange}){
   const {environment,buildings,venue,building,busy,error,apiKeyAvailable,client}=source;
   return <section aria-label={client?'Building selection':'API floor plan import'} aria-busy={busy}>
-    <h3>{client?'Select building':'1. Load from iway API'}</h3>
+    <h3 className="api-import-title">{client?'Select building':'1. Load from iway API'}</h3>
+    <p className="phone-location-help">{client?'Choose a building to load its map.':'Choose a server and load venues to start your search.'}</p>
     {!client&&<>
       <label>Environment<select disabled={disabled} value={environment} onChange={e=>source.selectEnvironment(e.target.value)}>
         {Object.entries(IWAY_ENVIRONMENTS).map(([id,config])=><option key={id} value={id}>{config.label}</option>)}
@@ -18,10 +19,10 @@ export default function ApiAnnotationImport({disabled,source,floors,floor,floorC
       <option value="" disabled={client}>Select building</option>
       {buildings.filter(b=>client||b.venueName===venue).map(b=><option key={b._id} value={b._id}>{b.buildingName}</option>)}
     </select></label>
-    <label>Floor / level<select disabled={disabled||busy||!floors.length} value={floor} onChange={e=>onFloorChange(e.target.value)}>
+    {/* <label>Floor / level<select disabled={disabled||busy||!floors.length} value={floor} onChange={e=>onFloorChange(e.target.value)}>
       {!floors.length&&<option value="">Load annotations to select floor</option>}
       {floors.map(value=><option key={value} value={value}>{floorLabel(value,floorConfigs)}</option>)}
-    </select></label>
+    </select></label> */}
     {!client&&<button type="button" disabled={disabled||busy||!apiKeyAvailable||!building} onClick={()=>source.load(building)}>Load annotations</button>}
     {client&&busy&&<p role="status">Loading building…</p>}
     {error&&<p role="alert">{error}</p>}

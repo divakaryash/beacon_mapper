@@ -104,6 +104,11 @@ export default function App() {
   const [beaconSelection,setBeaconSelection]=useState(null);
   const [roomBeaconSelection,setRoomBeaconSelection]=useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mobileToolsTarget,setMobileToolsTarget]=useState(null);
+  const [mobileGenerationTarget,setMobileGenerationTarget]=useState(null);
+  const [guideStep,setGuideStep]=useState(1);
+  const guideBody=useRef(null);
+  useEffect(()=>{if(guideBody.current)guideBody.current.scrollTop=0;},[guideStep]);
 
   useEffect(() => {
     if (!beaconSelection && !roomBeaconSelection) return;
@@ -117,9 +122,7 @@ export default function App() {
     return () => document.removeEventListener('pointerdown', dismiss, true);
   }, [beaconSelection, roomBeaconSelection]);
 
-  useEffect(() => {
-    setSettingsOpen(false);
-  }, [project?.annotationFloor, project?.apiMapContext?.buildingId]);
+
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -178,7 +181,7 @@ export default function App() {
           next = result.project;
         }
         ++importRequest.current;
-        setLiveProject(null);history.reset(next);
+        setLiveProject(null);history.reset({...next,annotatedBeaconsOnly:project.annotatedBeaconsOnly===true});
         setSelectedId(null);setGraphSelection(null);setBeaconSelection(null);setRoute(null);
         setTool(next.floorPlanOverlay?"alignMap":"select");
         setStatus(`Floor ${floor} loaded`);
@@ -291,8 +294,8 @@ export default function App() {
   function generateHeatmap(){
     try{
       update(prepareRoomHeatmap(project));setRoomBeaconSelection(null);setImportError('');
-      setStatus('Computing classroom placement and heatmap…');
-    }catch(error){setImportError(error.message);setStatus('Heatmap generation failed');}
+      setStatus('Computing classroom placement and heatmap…');return true;
+    }catch(error){setImportError(error.message);setStatus('Heatmap generation failed');return false;}
   }
   useEffect(()=>{
     if(!roomSignal.result)return;
@@ -373,6 +376,7 @@ export default function App() {
       history.reset(annotated ? next : normalizeProject({...base,...next,layers:{...base.layers,navigationGraph:{visible:true,locked:false},beacons:{visible:true,locked:false},coverage:{visible:false,locked:false}}}));
       setPendingMap(null);setSelectedId(null);setGraphSelection(null);setBeaconSelection(null);setRoute(null);
       floorProjects.current.clear();
+      if(window.matchMedia('(max-width: 600px)').matches){setGuideStep(2);setSettingsOpen(true);}
       setTool(next.floorPlanOverlay?"alignMap":"select");
       setStatus(annotated?`Floor ${floor} imported`:"Map imported · generate placement when ready");
     } catch (error) {
@@ -394,6 +398,7 @@ export default function App() {
     <main className="welcome">{(importing||apiSource.busy)&&<ComputationLoader/>}<section className="welcome-card">
       <p className="eyebrow">{client?"Beacon planning":"INPS · Local planning workspace"}</p><h1>Load your building. Plan beacon placement.</h1>
       {!client&&<p>Load your floor geometry and waypoints from the iway API. Generate beacons when you choose. Planning data stays in this browser; API imports contact the selected iway server.</p>}
+      <div className="phone-welcome-steps" aria-label="Planning workflow"><span><b>1</b> Location</span><span><b>2</b> Generate</span><span><b>3</b> Map view</span></div>
       {annotationFields}
       {importError && <p role="alert">{importError}</p>}
     </section></main>
@@ -408,7 +413,7 @@ export default function App() {
           aria-label={settingsOpen ? 'Close settings' : beaconSelection || roomBeaconSelection ? 'Open beacon details' : 'Open settings'}
           aria-controls="planner-settings"
           aria-expanded={settingsOpen}
-          onClick={() => setSettingsOpen(!settingsOpen)}
+          onClick={() => {if(beaconSelection)setGuideStep(2);else if(roomBeaconSelection)setGuideStep(3);setSettingsOpen(!settingsOpen);}}
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M4 6h16M4 12h16M4 18h16" />
@@ -428,31 +433,41 @@ export default function App() {
         />
       )}
 
-      <aside id="planner-settings" className={`left-panel${settingsOpen ? " is-open" : ""}`}>
-        <button
-          type="button"
-          className="mobile-panel-close"
-          onClick={() => setSettingsOpen(false)}
-        >
-          Back to map
-        </button>
+      <aside id="planner-settings" className={`left-panel${settingsOpen ? " is-open" : ""}`} data-guide-step={guideStep}>
+        <div className="phone-guide-header">
+          <div className="phone-guide-title"><div><span className="phone-kicker">PLANNING WORKSPACE</span><h2>Build your beacon plan</h2></div><button type="button" aria-label="Close planning tools" onClick={()=>setSettingsOpen(false)}>×</button></div>
+          <nav className="phone-stepper" aria-label="Planning steps">
+            {['Location','Generate','Map view'].map((name,index)=><button key={name} type="button" aria-current={guideStep===index+1?'step':undefined} onClick={()=>setGuideStep(index+1)}><span>{index+1}</span>{name}</button>)}
+          </nav>
+        </div>
+        <div className="phone-guide-body" ref={guideBody}><div className="phone-step-intro" aria-live="polite"><span className="phone-kicker">STEP {guideStep} OF 3</span><h2>{['Choose your location','Create your plan','Make the map yours'][guideStep-1]}</h2><p>{['Select a venue and building, load the map, then choose a floor.','Generate navigation beacons or check room signal coverage. Each action runs separately.','Blend the floor plan and annotations, then choose which beacons to see.'][guideStep-1]}</p></div>
+        <button type="button" className="mobile-panel-close" onClick={()=>setSettingsOpen(false)}>Back to map</button>
         {importing&&<p role="status">Importing floor plan…</p>}
-        <section className="panel-section">
+        <section className="panel-section phone-location-step">
           <div className="section-title"><h2>Floor plan</h2><span>{formatScale(scale)}</span></div>
           {annotationFields}
           {importError && <p role="alert">{importError}</p>}
           {tool === "poi" && <label>POI type<select value={poiCategory} onChange={(event) => setPoiCategory(event.target.value)}>{POI_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>}
         </section>
-        <BeaconPanel project={project} tool={tool} update={update} setTool={nextTool => {
+        <div className="mobile-tools-slot phone-view-step" ref={setMobileToolsTarget} />
+        <div className="phone-generation-step">
+        <div className="phone-card-title"><span className="phone-card-icon">01</span><div><h3>Navigation beacons</h3><p>Set the distance between beacons on waypoint paths.</p></div></div>
+        <BeaconPanel onGenerated={()=>{if(window.matchMedia('(max-width: 600px)').matches)setSettingsOpen(false);}} project={project} tool={tool} update={update} setTool={nextTool => {
           setTool(nextTool);
           if (["beaconInsert", "beaconMove"].includes(nextTool)) setSettingsOpen(false);
         }} selection={beaconSelection} setSelection={setBeaconSelection} planner={planner} error={planningError} focus={location=>setFocusLocation({...location,request:Date.now()})}/>
+        <div className="mobile-generation-slot" ref={setMobileGenerationTarget} />
+        </div>
+        <div className="phone-view-step phone-secondary-tools">
         {!beaconSelection&&<RoomSignalPanel result={roomSignal.result} project={project} update={update} selection={roomBeaconSelection} setSelection={setRoomBeaconSelection} />}
         <LayersPanel project={project} update={update} />
         {!client&&<button className="reset" type="button" onClick={reset}>Clear local project</button>}
+        </div>
+        </div>
+        <div className="phone-guide-footer"><button type="button" className="phone-step-back" onClick={()=>guideStep===1?setSettingsOpen(false):setGuideStep(guideStep-1)}>{guideStep===1?'View map':'Back'}</button><button type="button" onClick={()=>guideStep===3?setSettingsOpen(false):setGuideStep(guideStep+1)} disabled={importing||floorLoading||apiSource.busy}>{guideStep===1?'Next: generate →':guideStep===2?'Next: map view →':'Done · view map'}</button></div>
       </aside>
 
-      <section className="canvas-area">{importError&&<p className="map-import-error" role="alert">{importError}</p>}<StudioCanvas floorLoading={floorLoading} onFloorReady={floorReady} floors={mapFloors} floor={annotationFloor} onFloorChange={selectAnnotationFloor} onToolChange={setTool} roomSignal={roomSignal} computationBusy={roomSignal.busy||planner.busy||importing||apiSource.busy} onGenerateHeatmap={generateHeatmap} roomBeaconSelection={roomBeaconSelection} onRoomBeaconEdit={editRoomBeacon} onRoomBeaconSelect={selection=>{setRoomBeaconSelection(selection);setSelectedId(null);setBeaconSelection(null);}} beaconEditingDisabled={planner.busy||roomSignal.busy||showHtmlDemo} demoBusy={planner.busy} project={showHtmlDemo&&htmlDemo?{...project,beaconPlan:{...project.beaconPlan,beacons:htmlDemo.beacons},coverageAnalysis:null,beaconView:'model',annotatedBeaconsOnly:false,temporaryHtmlDemo:true}:project} htmlDemo={htmlDemo} showHtmlDemo={showHtmlDemo} onShowHtmlDemo={value=>{setShowHtmlDemo(value);setBeaconSelection(null);}} onGenerateHtmlDemo={options=>planner.command("htmlDemo",options)} onBeaconViewChange={beaconView=>update({...project,beaconView,annotatedBeaconsOnly:false})} onAnnotatedBeaconsChange={annotatedBeaconsOnly=>update({...project,annotatedBeaconsOnly})} onBeaconLabelsChange={beaconLabelsVisible=>update({...project,beaconLabelsVisible})} onOverlayChange={floorPlanOverlay=>update({...project,floorPlanOverlay})} tool={!planner.busy&&["beaconInsert","beaconMove"].includes(tool)?tool:"pan"} poiCategory={poiCategory} selectedId={null} onSelect={setSelectedId} onAdd={addObject} onChange={updateObject} onDelete={deleteObject} graphSelection={graphSelection} setGraphSelection={setGraphSelection} onGraphAction={graphAction} route={route} setBeaconSelection={id=>{setBeaconSelection(id);if(id)setRoomBeaconSelection(null);}} onBeaconAction={beaconAction} focusLocation={focusLocation} beaconSelection={beaconSelection}/></section>
+      <section className="canvas-area">{importError&&<p className="map-import-error" role="alert">{importError}</p>}<StudioCanvas mobileGenerationTarget={mobileGenerationTarget} mobileToolsTarget={mobileToolsTarget} onMobileToolsClose={()=>setSettingsOpen(false)} floorLoading={floorLoading} onFloorReady={floorReady} floors={mapFloors} floor={annotationFloor} onFloorChange={selectAnnotationFloor} onToolChange={setTool} roomSignal={roomSignal} computationBusy={roomSignal.busy||planner.busy||importing||apiSource.busy} onGenerateHeatmap={generateHeatmap} roomBeaconSelection={roomBeaconSelection} onRoomBeaconEdit={editRoomBeacon} onRoomBeaconSelect={selection=>{setRoomBeaconSelection(selection);setSelectedId(null);setBeaconSelection(null);}} beaconEditingDisabled={planner.busy||roomSignal.busy||showHtmlDemo} demoBusy={planner.busy} project={showHtmlDemo&&htmlDemo?{...project,beaconPlan:{...project.beaconPlan,beacons:htmlDemo.beacons},coverageAnalysis:null,beaconView:'model',annotatedBeaconsOnly:false,temporaryHtmlDemo:true}:project} htmlDemo={htmlDemo} showHtmlDemo={showHtmlDemo} onShowHtmlDemo={value=>{setShowHtmlDemo(value);setBeaconSelection(null);}} onGenerateHtmlDemo={options=>planner.command("htmlDemo",options)} onBeaconViewChange={beaconView=>update({...project,beaconView,annotatedBeaconsOnly:false})} onAnnotatedBeaconsChange={annotatedBeaconsOnly=>update({...project,annotatedBeaconsOnly})} onBeaconLabelsChange={beaconLabelsVisible=>update({...project,beaconLabelsVisible})} onOverlayChange={floorPlanOverlay=>update({...project,floorPlanOverlay})} tool={!planner.busy&&["beaconInsert","beaconMove"].includes(tool)?tool:"pan"} poiCategory={poiCategory} selectedId={null} onSelect={setSelectedId} onAdd={addObject} onChange={updateObject} onDelete={deleteObject} graphSelection={graphSelection} setGraphSelection={setGraphSelection} onGraphAction={graphAction} route={route} setBeaconSelection={id=>{setBeaconSelection(id);if(id)setRoomBeaconSelection(null);}} onBeaconAction={beaconAction} focusLocation={focusLocation} beaconSelection={beaconSelection}/></section>
 
     </main>
   );
