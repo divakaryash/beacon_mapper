@@ -1,6 +1,7 @@
 import {floorLabel} from '../models/apiFloorPlans.js';
 import React from 'react';
 import {IWAY_ENVIRONMENTS} from '../models/iwayApi.js';
+import VenueSearch from './VenueSearch.jsx';
 export default function ApiAnnotationImport({disabled,source,floors,floor,floorConfigs=[],onFloorChange}){
   const {environment,buildings,venue,building,busy,error,apiKeyAvailable,client}=source;
   return <section aria-label={client?'Building selection':'API floor plan import'} aria-busy={busy}>
@@ -10,10 +11,8 @@ export default function ApiAnnotationImport({disabled,source,floors,floor,floorC
         {Object.entries(IWAY_ENVIRONMENTS).map(([id,config])=><option key={id} value={id}>{config.label}</option>)}
       </select></label>
       <button type="button" disabled={disabled||busy||!apiKeyAvailable} onClick={()=>source.load()}>{busy?'Loading…':'Load / refresh venues'}</button>
-      <label>Venue<select disabled={disabled||busy||!buildings.length} value={venue} onChange={e=>source.selectVenue(e.target.value)}>
-        <option value="">Select venue</option>
-        {[...new Set(buildings.map(b=>b.venueName))].sort().map(name=><option key={name} value={name}>{name}</option>)}
-      </select></label>
+      <VenueSearch disabled={disabled||busy||!buildings.length} value={venue}
+        venues={[...new Set(buildings.map(b=>b.venueName))].sort()} onChange={source.selectVenue}/>
     </>}
     <label>Building<select disabled={disabled||busy||!venue||!buildings.length} value={building} onChange={e=>source.selectBuilding(e.target.value)}>
       <option value="" disabled={client}>Select building</option>

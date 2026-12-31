@@ -46,6 +46,12 @@ label { display: grid; gap: 0.3rem; margin-bottom: 0.65rem; color: #536171; font
 input, select { width: 100%; min-width: 0; padding: 0.55rem; color: #1c2b3b; background: #fff; border: 1px solid #bdc7d0; border-radius: 4px; }
 input:focus, select:focus { outline: 2px solid #9ad8ca; border-color: #17725f; }
 input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
+.venue-search { position: relative; margin-bottom: 0.65rem; }
+.venue-search label { margin-bottom: 0.3rem; }
+.venue-search-options { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; max-height: 220px; overflow-y: auto; margin: 4px 0 0; padding: 4px; list-style: none; text-align: left; background: #fff; border: 1px solid #bdc7d0; border-radius: 4px; box-shadow: 0 4px 12px #14273b22; }
+.venue-search-options li { padding: 0.55rem; cursor: pointer; color: #1c2b3b; overflow-wrap: anywhere; }
+.venue-search-options li.is-active { background: #e2f3ee; }
+.venue-search-options li[aria-selected="true"] { font-weight: 700; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .check-label { display: flex; align-items: center; gap: 0.45rem; padding-top: 1.25rem; }
 .check-label input { width: auto; accent-color: #17725f; }
