@@ -1,6 +1,6 @@
 import { beaconAnnotationExport } from "../models/beaconAnnotationExport.js";
 import { downloadFile } from "../models/deploymentExport.js";
-import { beaconLabel, nearbyBeacons, annotatedBeaconPositions } from "../models/beaconRules.js";
+import { beaconLabel, nearbyBeacons, nearbyBeaconPois, annotatedBeaconPositions } from "../models/beaconRules.js";
 import React, { useEffect, useState } from "react";
 import { DEFAULT_PLANNING_SETTINGS } from "../engines/deploymentPlanner.js";
 export default function BeaconPanel({ project, tool, update, setTool, selection, setSelection, planner, error, focus, onGenerated }) {
@@ -15,20 +15,26 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
   const imported=!!selected?.sourceId&&annotated.includes(selected);
   const inspector = planner.inspector?.id === selected?.id ? planner.inspector : null;
   const neighbors = selected ? nearbyBeacons(selected, imported?annotated:result.beacons) : [];
+  const pois=selected?nearbyBeaconPois(selected,project):[];
   const floors = [...new Set(project.graph.nodes.map(n => n.floorId))];
   const command = (action, data) => planner.command(action, data, {});
   const setting = (field, value) => result ? command("configure", { [field]: value }) : update({ ...project, planningSettings: { ...settings, [field]: value } });
   return <section className="panel-section graph-panel deployment-panel" data-beacon-details="true">
 
-    {selected&&<section className="panel-section" aria-label="Selected beacon properties" aria-live="polite">
+    {/* {selected&&<section className="panel-section" aria-label="Selected beacon properties" aria-live="polite">
       <h2>Beacon details</h2>
       <h3>{imported?'Annotated':'Model'} beacon {imported?selected.label:beaconLabel(selected)}</h3>
       <p>ID: {imported?selected.sourceId:selected.id}<br/>Floor: {project.annotationFloor??selected.floorId}<br/>Position: ({selected.worldX.toFixed(2)}, {selected.worldY.toFixed(2)}) m</p>
       <small>{imported?'Annotated beacons are read-only.':selected.locked?'This beacon is locked.':'Choose + → Move beacons, then drag the beacon. Tap ✓ when finished.'}</small>
-      {neighbors.map(b=><p key={b.id}>{b.direction}: {b.meters.toFixed(2)} m</p>)}
+      <h3>Nearest beacons</h3>
+      {neighbors.map(b=><p key={b.id}>{beaconLabel(b)} · {b.direction}: {b.meters.toFixed(2)} m</p>)}
+      {!neighbors.length&&<p>No nearby beacons on this floor.</p>}
+      <h3>Nearest POIs</h3>
+      {pois.map((poi,index)=><p key={index}>{poi.name} · {poi.meters.toFixed(2)} m</p>)}
+      {!pois.length&&<p>No POIs on this floor.</p>}
       {inspector?.nearestEdge&&<p>Nearest waypoint line: {inspector.nearestEdge.distance.toFixed(2)} m</p>}
       <button type="button" onClick={()=>setSelection(null)}>Close</button>
-    </section>}
+    </section>} */}
 
     <form id="beacon-placement-form" onSubmit={event => {
       event.preventDefault();

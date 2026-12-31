@@ -16,7 +16,7 @@ import {
   OVERLAPPING_ANNOTATION_RADIUS, overlappingAnnotatedBeaconIds,
 } from "../models/beaconMarkers.js";
 import { sourceWaypointGraph } from "../models/sourceWaypoints.js";
-import { beaconCountSummary, beaconLabel, nearbyBeacons, compareAnnotatedBeacons } from "../models/beaconRules.js";
+import { beaconCountSummary, beaconLabel, nearbyBeacons, nearbyBeaconPois, compareAnnotatedBeacons } from "../models/beaconRules.js";
 import WaypointCoverageOverlay from "./WaypointCoverageOverlay.jsx";
 import { overlayPoint, overlayTransform, snapFloorPlanOverlay } from "../models/floorPlanOverlay.js";
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -132,13 +132,13 @@ function FloorPlan({ project, source }) {
   return <image className={`floor-source ${project.floorAnalysis?.method === "aligned-venue-reference" ? "reference-source" : ""}`} href={source} x="0" y="0" width={width} height={height} preserveAspectRatio="none" style={{opacity:1}} />;
 }
 
-export default function StudioCanvas({ mobileGenerationTarget, mobileToolsTarget, onMobileToolsClose, floorLoading = false, onFloorReady, floors = [], floor, onFloorChange, onToolChange, roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange, onBeaconLabelsChange }) {
+export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnabledChange, mobileGenerationTarget, mobileToolsTarget, onMobileToolsClose, floorLoading = false, onFloorReady, floors = [], floor, onFloorChange, onToolChange, roomSignal, computationBusy, onGenerateHeatmap, roomBeaconSelection, onRoomBeaconEdit, onRoomBeaconSelect, htmlDemo, showHtmlDemo, onShowHtmlDemo, onGenerateHtmlDemo, demoBusy, beaconEditingDisabled, project, tool, poiCategory, selectedId, onSelect, onAdd, onChange, onDelete, graphSelection, setGraphSelection, onGraphAction, route, setBeaconSelection, onBeaconAction, focusLocation, beaconSelection, onOverlayChange, onBeaconViewChange, onAnnotatedBeaconsChange, onBeaconLabelsChange }) {
   const svgRef = useRef(null);
   const roomLabelsView=useRef(null);
   const annotationObjectsView = useRef(new Set());
   const containerRef = useRef(null);
   const [addingRoomBeacon,setAddingRoomBeacon]=useState(false);
-  const [beaconMoveEnabled, setBeaconMoveEnabled] = useState(false);
+  const setBeaconMoveEnabled=onBeaconMoveEnabledChange;
   const movingBeacons = beaconMoveEnabled || tool === 'beaconMove';
   useEffect(() => { setBeaconMoveEnabled(false); setAddingRoomBeacon(false); }, [project.annotationFloor, project.apiMapContext?.buildingId]);
   const [fullscreen, setFullscreen] = useState(false);
@@ -156,14 +156,13 @@ export default function StudioCanvas({ mobileGenerationTarget, mobileToolsTarget
   const [heatmapRendering, setHeatmapRendering] = useState(false);
   const displayTask = useRef(null);
   const displayKey = beaconDisplayKey(project);
-  async function changeBeaconDisplay(patch, apply, label) {
+  function changeBeaconDisplay(patch, apply, label) {
     if (displayTask.current) return;
     const target = { ...project, ...patch };
     const task = { key: beaconDisplayKey(target), waiting: new Set(displayedBeaconLayers(target)) };
     displayTask.current = task;
     setDisplayLoading(label);
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    if (displayTask.current !== task) return;
+    // Commit the preference immediately, before a floor change can cancel rendering.
     try { apply(); }
     catch (error) { displayTask.current = null; setDisplayLoading(''); setMapError(error.message); }
   }
@@ -801,6 +800,8 @@ const popupNeighbors = popupBeacon
     )
   : [];
 
+const popupPois=popupBeacon?nearbyBeaconPois(popupBeacon,project):[];
+
 const popupReason = popupBeacon
   ? popupBeacon.origin === 'manual'
     ? 'Manual'
@@ -811,15 +812,17 @@ const popupReason = popupBeacon
 
 const popupLines = popupBeacon
   ? [
-      'Why this beacon is here',
+      // 'Why this beacon is here',
       popupReason,
-      `Beacon ${beaconLabel(popupBeacon)} · distances`,
+      `Beacon ${beaconLabel(popupBeacon)} · Distances`,
       ...(popupNeighbors.length
         ? popupNeighbors.map(
             b =>
               `${b.direction}: ${beaconLabel(b)} · ${b.meters.toFixed(2)} m`
           )
-        : ['No nearby beacons on this floor'])
+        : ['No nearby beacons on this floor']),
+      'Nearest POIs',
+      ...(popupPois.length?popupPois.map(p=>`${p.name} · ${p.meters.toFixed(2)} m`):['No POIs on this floor'])
     ]
   : [];
 

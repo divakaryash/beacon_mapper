@@ -12,17 +12,36 @@ export function beaconCountSummary(project) {
 }
 const distance = (a, b) => Math.hypot(a.worldX - b.worldX, a.worldY - b.worldY);
 export function nearbyBeacons(beacon, beacons) {
-  const nearest = new Map();
-  for (const other of beacons) {
-    if (other.id === beacon.id || other.floorId !== beacon.floorId || other.enabled === false)
-      continue;
-    const dx = other.worldX - beacon.worldX, dy = other.worldY - beacon.worldY;
-    const direction = Math.abs(dx) >= Math.abs(dy) ? dx < 0 ? 'Left' : 'Right' : dy < 0 ? 'Front (map up)' : 'Back (map down)';
-    const meters = distance(beacon, other);
-    if (!nearest.has(direction) || nearest.get(direction).meters > meters)
-      nearest.set(direction, { id: other.id,name:other.name, direction, meters });
+  return beacons.filter(other=>other.id!==beacon.id && String(other.floorId)===String(beacon.floorId) && other.enabled!==false)
+    .map(other=>{
+      const dx=other.worldX-beacon.worldX,dy=other.worldY-beacon.worldY;
+      const direction=Math.abs(dx)>=Math.abs(dy)?dx<0?'Left':'Right':dy<0?'Front (map up)':'Back (map down)';
+      return {id:other.id,name:other.name||other.label,direction,meters:distance(beacon,other)};
+    }).filter(other=>Number.isFinite(other.meters))
+    .sort((a,b)=>a.meters-b.meters||String(a.id).localeCompare(String(b.id))).slice(0,2);
+}
+
+// Distances in the detail view use the same floor and world-metre coordinates as beacons.
+export function nearbyBeaconPois(beacon,project) {
+  const nodes=project.graph?.nodes||[], scale=Number(project.widthMeters)/Number(project.drawingWidthPixels);
+  const types=new Set(['lift','elevator','stairs','stair','staircase','escalator','entrance','entry','exit','landmark','room entrance','poi']);
+  const candidates=[
+    ...(project.objects||[]).filter(o=>o.type==='poi').map(o=>({...o,
+      category:o.category||'POI',floorId:o.floorId??nodes[0]?.floorId,
+      worldX:Number.isFinite(o.worldX)?o.worldX:o.x*scale,
+      worldY:Number.isFinite(o.worldY)?o.worldY:o.y*scale})),
+    ...nodes.filter(n=>types.has(String(n.type).toLowerCase())).map(n=>({...n,category:n.type}))
+  ];
+  const unique=[];
+  for(const poi of candidates){
+    if(String(poi.floorId)!==String(beacon.floorId)||![poi.worldX,poi.worldY].every(Number.isFinite))continue;
+    const sourceId=poi.metadata?.sourceId??poi.sourceId;
+    const name=poi.name||poi.label||poi.category;
+    if(unique.some(other=>(sourceId!=null&&String(other.sourceId)===String(sourceId))||
+      (other.name===name&&Math.hypot(other.worldX-poi.worldX,other.worldY-poi.worldY)<0.1)))continue;
+    unique.push({...poi,sourceId,name,meters:distance(beacon,poi)});
   }
-  return [...nearest.values()];
+  return unique.sort((a,b)=>a.meters-b.meters||String(a.id).localeCompare(String(b.id))).slice(0,2);
 }
 export function beaconRuleSummary(project) {
   const beacons = (project.beaconPlan?.beacons || []).filter(b => b.enabled !== false), nodes = project.graph.nodes;

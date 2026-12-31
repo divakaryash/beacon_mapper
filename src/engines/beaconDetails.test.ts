@@ -25,3 +25,34 @@ test('the pointer-transparent map tooltip counts as inside only within its visib
     assert.equal(dismissBeaconDetails({ ...event, clientX: 121 }, bounds), true);
     assert.equal(dismissBeaconDetails({ ...event, clientY: 29 }, bounds), true);
 });
+
+import { nearbyBeacons, nearbyBeaconPois } from '../models/beaconRules.js';
+
+test('beacon details show the two closest overall even in the same direction', () => {
+    const beacon = { id: 'a', floorId: '1', worldX: 0, worldY: 0 };
+    const others = [
+        { id: 'far', floorId: '1', worldX: 0, worldY: -9 },
+        { id: 'first', floorId: '1', worldX: 1, worldY: 0 },
+        { id: 'second', floorId: '1', worldX: 2, worldY: 0 },
+        { id: 'disabled', floorId: '1', worldX: .1, worldY: 0, enabled: false },
+        { id: 'other-floor', floorId: '2', worldX: .1, worldY: 0 },
+    ];
+    assert.deepEqual(nearbyBeacons(beacon, [beacon, ...others]).map(b => b.id), ['first', 'second']);
+    assert.equal(nearbyBeacons(beacon, []).length, 0);
+});
+
+test('nearest POIs use metre coordinates, deduplicate imported landmarks, and stay on this floor', () => {
+    const beacon = { id: 'a', floorId: '1', worldX: 0, worldY: 0 };
+    const project = { widthMeters: 100, drawingWidthPixels: 1000, objects: [
+        { id: 'lift', type: 'poi', name: 'Lift A', category: 'Lift', floorId: '1', x: 20, y: 0, metadata: { sourceId: 'lift-source' } },
+        { id: 'entry', type: 'poi', name: 'Main entry', category: 'Entrance', floorId: '1', x: 30, y: 0 },
+        { id: 'exit', type: 'poi', name: 'Exit', category: 'Exit', floorId: '1', x: 40, y: 0 },
+        { id: 'other', type: 'poi', name: 'Stairs', category: 'Stairs', floorId: '2', x: 1, y: 0 },
+    ], graph: { nodes: [
+        { id: 'lift-node', type: 'Lift', name: 'Lift A', floorId: '1', worldX: 2, worldY: 0, metadata: { sourceId: 'lift-source' } },
+        { id: 'waypoint', type: 'Corridor', floorId: '1', worldX: .1, worldY: 0 },
+    ] } };
+    const pois = nearbyBeaconPois(beacon, project);
+    assert.deepEqual(pois.map(p => [p.name, p.meters]), [['Lift A', 2], ['Main entry', 3]]);
+    assert.equal(nearbyBeaconPois(beacon, { objects: [], graph: { nodes: [] } }).length, 0);
+});

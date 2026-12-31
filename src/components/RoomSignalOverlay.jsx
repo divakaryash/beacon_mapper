@@ -54,7 +54,6 @@ export default function RoomSignalOverlay({views,renderAll=false,adding=false,pr
       onClick={e=>{e.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}onSelect?.({roomId:r.id,id:b.id,index:i});}}
       onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();onSelect?.({roomId:r.id,id:b.id,index:i});}if(selected&&!editingDisabled&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();e.stopPropagation();onEdit?.(r,i,{remove:true});}}}>
       <circle cx={p.x/scale} cy={p.y/scale} r="6" fill="#ef4444" stroke={p.valid===false?'#dc2626':selected?'#fbbf24':'white'} strokeWidth={selected?3:2}/>
-      <text x={p.x/scale} y={p.y/scale-12} textAnchor="middle" fontSize="12" fill="white" stroke="#334155" strokeWidth="2" paintOrder="stroke">{b.name||i+1}</text>
       {/*
       {outside?.point&&<g pointerEvents="none">
         <line x1={p.x/scale} y1={p.y/scale} x2={outside.point.x/scale} y2={outside.point.y/scale} stroke={outside.limitExceeded?'#dc2626':'#059669'} strokeWidth="1" strokeDasharray="4 3"/>
