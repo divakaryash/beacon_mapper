@@ -133,7 +133,7 @@ export default memo(function ProgressiveMapLayer({ items, getBounds, renderItem,
         };
     }, [records, bounds, vectorOverview, overviewRevision]);
 
-    const visible = [...new Set([...pinned, ...retainMapDetails(loaded, desired.records)])];
+    const visible = renderAll ? records : [...new Set([...pinned, ...retainMapDetails(loaded, desired.records)])];
     const showOverview = desired.overview || (visible.length === 0 && desired.records.length > 0);
     const ready = mapLayerReady(records, overview, view, desired, visible);
     const settled = records.length === 0 || !!(view && (desired.overview
