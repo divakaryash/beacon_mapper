@@ -1,69 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useSyncExternalStore } from "react";
+import { createPwaInstallController } from "../models/pwaInstall.js";
 
-let deferredPrompt = null;
-
-window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferredPrompt = event;
-
-    console.log("[PWA] Install prompt available");
-
-    window.dispatchEvent(new Event("pwa-install-ready"));
-});
-
-window.addEventListener("appinstalled", () => {
-    deferredPrompt = null;
-
-    window.dispatchEvent(new Event("pwa-install-ready"));
-
-    console.log("[PWA] App installed successfully");
-});
+const installation = createPwaInstallController(window);
+if (import.meta.hot) import.meta.hot.dispose(() => installation.destroy());
 
 export default function InstallAppButton() {
-    const [available, setAvailable] = useState(
-        Boolean(deferredPrompt)
-    );
-
-    useEffect(() => {
-        const update = () => {
-            setAvailable(Boolean(deferredPrompt));
-        };
-
-        window.addEventListener("pwa-install-ready", update);
-
-        update();
-
-        return () => {
-            window.removeEventListener(
-                "pwa-install-ready",
-                update
-            );
-        };
-    }, []);
-
+    const available = useSyncExternalStore(installation.subscribe, installation.available, () => false);
     const installApp = async () => {
-        const prompt = deferredPrompt;
-
-        if (!prompt) return;
-
-        deferredPrompt = null;
-        setAvailable(false);
-
-        try {
-            await prompt.prompt();
-
-            const { outcome } = await prompt.userChoice;
-
-            console.log("[PWA] Installation:", outcome);
-        } catch (error) {
-            console.error("[PWA] Installation failed:", error);
-        } finally {
-            window.dispatchEvent(
-                new Event("pwa-install-ready")
-            );
-        }
+        try { await installation.install(); }
+        catch (error) { console.warn('[PWA] Installation prompt failed:', error.message); }
     };
-if (!available) return null;
+    if (!available) return null;
 
     return (
         <button
