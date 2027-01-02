@@ -730,11 +730,10 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
   .mobile-tools-slot .beacon-layout-toggle input:checked + .beacon-layout-switch { background: #216650; }
 }
 
-/* Keep the phone-only view icon out of the desktop SVG canvas rules. */
-.map-floating-controls .map-view-icon { display: none; width: 24px; height: 24px; }
-@media (max-width: 600px) {
-  .map-floating-controls .map-view-icon { display: block; width: 24px; height: 24px; }
-}
+/* Use the same circular view control at every screen size. */
+.map-floating-controls .map-view-text { display: none; }
+.map-floating-controls .map-view-fab { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; }
+.map-floating-controls .map-view-icon { display: block; width: 24px; height: 24px; cursor: inherit; }
 
 .room-beacon-mobile-dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: 600px; max-height: min(85dvh, 760px); margin: 0 auto; padding: 22px 22px max(22px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; color: #244233; background: #fff; border: 1px solid #dbe6dd; border-bottom: 0; border-radius: 24px 24px 0 0; box-shadow: 0 -12px 60px #112f3429; }
 .room-beacon-mobile-dialog::backdrop { background: #102b2a75; }
