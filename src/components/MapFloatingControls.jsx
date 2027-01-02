@@ -2,20 +2,23 @@ import React, { useEffect, useRef, useState } from 'react';
 
 export default function MapFloatingControls({ floors, floor, onFloorChange, busy, planAvailable, showingPlan, onTogglePlan, placing, moving, onPlace, onPlaceRoom, onMove, onCancel }) {
     const root = useRef(null);
+    const [expanded, setExpanded] = useState(false);
     const [menu, setMenu] = useState(null);
+    const action = callback => { setMenu(null); callback(); };
     useEffect(() => {
         const close = event => {
-            if (event.type === 'keydown' ? event.key === 'Escape' : !root.current?.contains(event.target)) setMenu(null);
+            if (event.type === 'keydown' ? event.key === 'Escape' : !root.current?.contains(event.target)) { setExpanded(false); setMenu(null); }
         };
         document.addEventListener('pointerdown', close);
         document.addEventListener('keydown', close);
         return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
     }, []);
-    useEffect(() => setMenu(null), [floor]);
-    const action = callback => { setMenu(null); callback(); };
+    useEffect(() => { setExpanded(false); setMenu(null); }, [floor]);
+    const floorLabel = value => String(value) === '0' ? 'G' : value;
 
-    return <div ref={root} className="map-floating-controls">
-        <div className="map-floor-fabs">
+    return <div className="map-floating-controls">
+        <div ref={root} className="map-floor-fabs">
+            {!expanded && <>
             <div className="map-add-fab">
                 <button className="map-fab" type="button" aria-label={placing || moving ? 'Finish beacon editing' : 'Add or move beacons'}
                     aria-expanded={menu === 'add'} aria-controls="map-beacon-actions" disabled={busy}
@@ -61,14 +64,14 @@ export default function MapFloatingControls({ floors, floor, onFloorChange, busy
                     {showingPlan ? <><path d="M3 7l6-3 6 3 6-3v16l-6 3-6-3-6 3z" transform="translate(0 -2)"/><path d="M9 2v16M15 5v16"/><circle cx="15" cy="10" r="2"/></> : <><path d="M4 3h16v18H4zM4 11h9V3M13 11v10M13 16h7"/></>}
                 </svg>
             </button>
-            <button className="map-fab map-floor-fab" type="button" disabled={busy || !floors.length} aria-label="Switch floor"
-                aria-expanded={menu === 'floors'} aria-controls="map-floor-options" onClick={() => setMenu(menu === 'floors' ? null : 'floors')}>
-                {floor}
-            </button>
-            {menu === 'floors' && <div id="map-floor-options" className="map-fab-menu" role="group" aria-label="Choose floor">
-                {floors.map(value => <button key={value} type="button" aria-current={String(value) === String(floor) ? 'true' : undefined}
-                    onClick={() => action(() => onFloorChange(value))}>{value}</button>)}
-            </div>}
+            </>}
+            {expanded ? <div id="map-floor-options" className="map-floor-options" role="group" aria-label="Choose floor">
+                {floors.map(value => <button key={value} className="map-fab map-floor-fab" type="button" disabled={busy}
+                    aria-label={`Floor ${floorLabel(value)}`} title={`Floor ${floorLabel(value)}`} aria-pressed={String(value) === String(floor)}
+                    onClick={() => { setExpanded(false); onFloorChange(value); }}>{floorLabel(value)}</button>)}
+            </div> : <button className="map-fab map-floor-fab" type="button" disabled={busy || !floors.length}
+                aria-label={`Switch floor, current floor ${floorLabel(floor)}`} aria-expanded={expanded} aria-controls="map-floor-options"
+                aria-pressed="true" onClick={() => { setMenu(null); setExpanded(true); }}>{floorLabel(floor)}</button>}
         </div>
     </div>;
 }

@@ -1219,8 +1219,8 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
 
               <circle cx={0} cy={0} r={radius} fill={color} stroke="white" strokeWidth={beaconSelection===b.id?4:overlappingAnnotations.has(b.id)?1:2} />
 
-              {project.beaconLabelsVisible === true && <text x={14} y={20} fill={color} fontSize="13" pointerEvents="none">
-                {b.label}
+              {(project.beaconLabelsVisible === true || beaconSelection === b.id) && <text className="beacon-id-label" x={14} y={-12} pointerEvents="none">
+                {b.name ?? b.label}
               </text>}
 
               <title>

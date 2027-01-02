@@ -92,12 +92,12 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
 .map-add-fab > .map-fab { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; background: #087e9e; color: white; border: none; }
 .map-add-fab > .map-fab svg { display: block; width: 18px; height: 18px; cursor: inherit; }
 .map-floor-fabs { position: absolute; bottom: max(28px, calc(env(safe-area-inset-bottom) + 20px)); right: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: auto; }
-.map-floor-fab { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 16px; }
+.map-floor-options { display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; max-height: min(45dvh, 320px); overflow-y: auto; padding: 5px; }
+.map-floor-fab { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; padding: 0; border-radius: 50%; font-size: 16px; }
+.map-floor-fab[aria-pressed="true"] { background: #087e9e; border-color: #087e9e; color: white; }
 .map-view-fab[aria-pressed="true"] { background: #e3f5f1; }
 .map-fab-menu { position: absolute; right: 0; width: min(280px, calc(100vw - 32px)); padding: 6px; background: white; border: 1px solid #d2dce4; border-radius: 14px; box-shadow: 0 6px 22px rgb(16 37 63 / 20%); max-height: min(50dvh, 340px); overflow-y: auto; }
 .map-add-fab .map-fab-menu { bottom: 46px; }
-.map-floor-fabs > .map-fab-menu { bottom: 64px; width: 76px; max-height: min(45dvh, 260px); padding: 4px; border-radius: 12px; }
-.map-floor-fabs > .map-fab-menu button { min-height: 44px; padding: 6px; text-align: center; font-size: 16px; }
 .map-fab-menu button { display: block; width: 100%; padding: 10px 14px; border-radius: 9px; background: transparent; color: #15324c; text-align: left; }
 .map-fab-menu button:hover, .map-fab-menu button[aria-current="true"] { background: #e3f5f1; }
 .map-edit-hint { position: absolute; bottom: 46px; right: 0; width: max-content; max-width: min(310px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 10px; background: white; box-shadow: 0 3px 12px rgb(16 37 63 / 15%); font-size: 13px; }

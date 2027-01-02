@@ -91,7 +91,7 @@ export function annotatedBeaconPositions(project) {
       if(![override.worldX,override.worldY].every(Number.isFinite))throw new Error('Annotated beacon edit has invalid coordinates.');
       worldX=override.worldX;worldY=override.worldY;
     }
-    return { id: `annotated-${index + 1}`, sourceId, locked:f.locked===true||f.properties.locked===true, label: beaconLabel(String(f.properties.name || index + 1)), floorId, worldX, worldY, x: worldX / scale, y: worldY / scale };
+    return { id: `annotated-${index + 1}`, sourceId, name: String(f.properties.name || index + 1), locked:f.locked===true||f.properties.locked===true, label: beaconLabel(String(f.properties.name || index + 1)), floorId, worldX, worldY, x: worldX / scale, y: worldY / scale };
   });
   if (!actual.length)
     throw new Error('No annotated Beacon points found on this floor.');
