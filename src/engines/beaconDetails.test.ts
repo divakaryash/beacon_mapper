@@ -56,3 +56,10 @@ test('nearest POIs use metre coordinates, deduplicate imported landmarks, and st
     assert.deepEqual(pois.map(p => [p.name, p.meters]), [['Lift A', 2], ['Main entry', 3]]);
     assert.equal(nearbyBeaconPois(beacon, { objects: [], graph: { nodes: [] } }).length, 0);
 });
+
+ test('pin editing retains selection during map drags and confirm presses', () => {
+    for (const pointerType of ['mouse', 'touch']) {
+        const event = { pointerType, target: { closest: selector => selector.includes('[data-beacon-pin-editing="true"]') ? {} : null } };
+        assert.equal(dismissBeaconDetails(event, undefined), false);
+    }
+ });

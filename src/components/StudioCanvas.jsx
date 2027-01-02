@@ -9,7 +9,7 @@ import {placementScreenshotName} from '../models/placementScreenshot.js';
 import {exportCanvasPng,downloadFile} from '../models/deploymentExport.js';
 import {roomBeaconExcel} from '../models/roomBeaconExcel.js';
 import ComputationLoader from './ComputationLoader.jsx';
-import {ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
+import {validRoomBeaconPosition, ROOM_SIGNAL_COLOR_STOPS} from "../engines/roomSignal.js";
 import RoomSignalOverlay, {RoomSignalHeatmap} from "./RoomSignalOverlay.jsx";
 import CoverageSummary from "./CoverageSummary.jsx";
 import {
@@ -21,6 +21,7 @@ import { beaconCountSummary, beaconLabel, nearbyBeacons, nearbyBeaconPois, compa
 import WaypointCoverageOverlay from "./WaypointCoverageOverlay.jsx";
 import { overlayPoint, overlayTransform, snapFloorPlanOverlay } from "../models/floorPlanOverlay.js";
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { pointInPolygon } from '../engines/floorGeometry.js';
 import { boundsOf, moveObject, resizeObject, moveVertex, rotatedPoint, rotationFromCenter } from "../engines/geometry.js";
 import { clientToWorld, fitView, fitImageView, snapPoint, zoomView, rotatedViewport, panView, mapRotation, gestureView, viewportToWorld, resizeView } from "../engines/coordinates.js";
 import { mapObjectBounds, scheduleMapPaint } from '../engines/mapRendering.js';
@@ -141,6 +142,7 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
   const [addingRoomBeacon,setAddingRoomBeacon]=useState(false);
   const setBeaconMoveEnabled=onBeaconMoveEnabledChange;
   const movingBeacons = beaconMoveEnabled || tool === 'beaconMove';
+  const pinEditing = movingBeacons || tool === 'beaconInsert' || addingRoomBeacon;
   useEffect(() => { setBeaconMoveEnabled(false); setAddingRoomBeacon(false); }, [project.annotationFloor, project.apiMapContext?.buildingId]);
   const [fullscreen, setFullscreen] = useState(false);
   const [mapToolsOpen, setMapToolsOpen] = useState(false);
@@ -290,7 +292,7 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
     const down = (event) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target?.tagName)) return;
       if (event.code === "Space" && !event.repeat) { event.preventDefault(); setSpacePressed(true); }
-      if (event.key === "Escape") { setMapToolsOpen(false); setBeaconMoveEnabled(false); setAddingRoomBeacon(false); setDraftPoints([]); setRectDraft(null); }
+      if (event.key === "Escape") { onToolChange?.("pan"); setMapToolsOpen(false); setBeaconMoveEnabled(false); setAddingRoomBeacon(false); setDraftPoints([]); setRectDraft(null); }
       if (event.key === "Enter" && draftPoints.length > 1) finishPath();
     };
     const up = (event) => event.code === "Space" && setSpacePressed(false);
@@ -418,6 +420,19 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
 
     cameraAnimation.current = requestAnimationFrame(tick);
   }, []);
+
+  useEffect(() => {
+    if (!movingBeacons) return;
+    const room = roomSignal.result?.rooms.find(room => room.id === roomBeaconSelection?.roomId);
+    const roomBeacon = room?.beacons.find(beacon => beacon.id === roomBeaconSelection?.id);
+    const beacon = project.beaconPlan?.beacons.find(beacon => beacon.id === beaconSelection);
+    const scale = Number(project.widthMeters) / Number(project.drawingWidthPixels);
+    const point = roomBeacon ? { x: roomBeacon.x / scale, y: roomBeacon.y / scale } : beacon;
+    if (point) {
+      setMapError('');
+      zoomToRoomCluster({ x: point.x, y: point.y, width: viewRef.current.width });
+    }
+  }, [movingBeacons, beaconSelection, roomBeaconSelection?.id]);
 
   function rotateMap(angle) {
     rotationRef.current = mapRotation(angle);
@@ -569,6 +584,51 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
     }
   }
 
+  function confirmPinLocation() {
+    stopCameraAnimation();
+    cameraPaint.current.flush();
+    const view = viewRef.current;
+    const point = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
+    const scale = Number(project.widthMeters) / Number(project.drawingWidthPixels);
+    const position = { x: point.x * scale, y: point.y * scale };
+    setMapError('');
+    if (addingRoomBeacon) {
+      const room = roomSignal.result?.rooms.find(room => pointInPolygon(position, room.polygon));
+      if (!room) { setMapError('Move the pin inside a room to place a beacon.'); return; }
+      onRoomBeaconEdit?.(room, null, { add: true, position });
+      return;
+    }
+    if (!movingBeacons) { onBeaconAction('insert', point); return; }
+    if (roomBeaconSelection) {
+      const room = roomSignal.result?.rooms.find(room => room.id === roomBeaconSelection.roomId);
+      const index = room?.beacons.findIndex(beacon => beacon.id === roomBeaconSelection.id);
+      if (room && index >= 0) {
+        if (!validRoomBeaconPosition(room, position, roomSignal.result.settings.wallClearance)) {
+          setMapError('Keep the pin inside the selected room and away from walls.'); return;
+        }
+        if (onRoomBeaconEdit?.(room, index, { position }) === true) setBeaconMoveEnabled(false);
+      }
+      return;
+    }
+    const beacon = project.beaconPlan?.beacons.find(beacon => beacon.id === beaconSelection);
+    if (beacon) {
+      if (beacon.locked || project.layers.beacons?.locked) { setMapError('This beacon is locked.'); return; }
+      Promise.resolve(onBeaconAction('move', { ...point, id: beacon.id, floorId: beacon.floorId })).then(saved => { if (saved) setBeaconMoveEnabled(false); });
+      return;
+    }
+    if (beaconSelection) { setMapError('Annotated beacons are read-only. Select a generated beacon.'); return; }
+    const tolerance = 28 * view.width / (viewportRect.current?.width || 1200);
+    const roomCandidates = (roomSignal.result?.rooms || []).flatMap(room => room.beacons.map((beacon, index) => ({
+      ...beacon, x: beacon.x / scale, y: beacon.y / scale, roomId: room.id, index,
+    })));
+    const nearest = [...(project.beaconPlan?.beacons || []), ...roomCandidates].filter(beacon => !beacon.locked)
+      .map(beacon => ({ beacon, distance: Math.hypot(beacon.x - point.x, beacon.y - point.y) }))
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (!nearest || nearest.distance > tolerance) { setMapError('Align the pin over a generated beacon, or tap a beacon to select it.'); return; }
+    if (nearest.beacon.roomId) onRoomBeaconSelect?.({ roomId: nearest.beacon.roomId, id: nearest.beacon.id, index: nearest.beacon.index });
+    else setBeaconSelection(nearest.beacon.id);
+  }
+
   function handlePointerDown(event) {
     const point = worldPoint(event);
    if (
@@ -580,7 +640,7 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
       interaction.current = { mode: "pan", clientX: event.clientX, clientY: event.clientY, view: { ...viewRef.current } };
       return;
     }
-    if (tool === "beaconInsert") { onBeaconAction("insert", point); return; }
+    if (tool === "beaconInsert") return;
     if (tool === "beaconMove") { const beacon = project.beaconPlan?.beacons.find(b => b.id === beaconSelection); if (beacon && !beacon.locked) onBeaconAction("move", { ...point, id: beacon.id, floorId: beacon.floorId }); return; }
     if (tool === "graphNode") { onGraphAction("create", point); return; }
     if (tool === "select" || tool === "move") { onSelect(null); return; }
@@ -1010,7 +1070,7 @@ const popupHeight = popupLines.length * 16 + 12;
 
   </>);
   return (
-    <div ref={containerRef} className={`studio-canvas ${project.floorAnalysis ? "reference-canvas" : ""} ${tool === "pan" || spacePressed ? "is-panning" : ""}`}>
+    <div ref={containerRef} data-beacon-pin-editing={pinEditing} className={`studio-canvas ${project.floorAnalysis ? "reference-canvas" : ""} ${tool === "pan" || spacePressed ? "is-panning" : ""}`}>
 
       <MapFloatingControls floors={floors} floor={floor ?? project.annotationFloor ?? project.graph.nodes[0]?.floorId ?? '0'}
         floorConfigs={project.apiMapContext?.floorConfigs || []} onFloorChange={onFloorChange} busy={beaconEditingDisabled || computationBusy || floorLoading || !!displayLoading}
@@ -1020,6 +1080,19 @@ const popupHeight = popupLines.length * 16 + 12;
         onPlaceRoom={heatmapReady ? () => { setBeaconMoveEnabled(false); onToolChange?.('pan'); setAddingRoomBeacon(true); } : undefined}
         onMove={() => { setAddingRoomBeacon(false); onToolChange?.('pan'); setBeaconMoveEnabled(true); }}
         onCancel={() => { setAddingRoomBeacon(false); setBeaconMoveEnabled(false); onToolChange?.('pan'); }} />
+      {pinEditing && <>
+        <div className="beacon-location-pin" aria-hidden="true">
+          <svg viewBox="0 0 40 54"><path d="M20 52C17 44 3 29 3 19a17 17 0 1 1 34 0c0 10-14 25-17 33Z" fill="#087e9e" stroke="white" strokeWidth="3"/><circle cx="20" cy="19" r="6" fill="white"/></svg>
+          <span />
+        </div>
+        <div className="beacon-pin-actions">
+          <p role="status">{movingBeacons ? (beaconSelection || roomBeaconSelection ? 'Move the map to position the beacon under the pin' : 'Tap a beacon, or align the pin over one and select it') : 'Move the map to position the pin'}</p>
+          <button type="button" disabled={beaconEditingDisabled || computationBusy || floorLoading} onClick={confirmPinLocation}>
+            {movingBeacons ? (beaconSelection || roomBeaconSelection ? 'Move beacon here' : 'Select beacon under pin') : 'Place beacon here'}
+          </button>
+          <button type="button" className="beacon-pin-cancel" onClick={() => { setAddingRoomBeacon(false); setBeaconMoveEnabled(false); onToolChange?.('pan'); }}>Cancel</button>
+        </div>
+      </>}
       {(floorLoading||displayLoading||heatmapRendering||computationBusy||exporting)&&<ComputationLoader label={floorLoading ? 'Loading floor…' : displayLoading || (heatmapRendering ? 'Loading heatmap…' : undefined)}/>}
       {project.floorAnalysis && <div className="polygon-legend" aria-label="Map colour legend">
         <span><i className="legend-room" />Rooms / shops</span>
@@ -1099,12 +1172,12 @@ const popupHeight = popupLines.length * 16 + 12;
           }
           const hitBeacon = event.target.closest('[data-beacon-id], [data-room-beacon-id]');
           const readOnlyBeacon = hitBeacon?.hasAttribute('data-reference-beacon-id');
-          const pan = spacePressed || event.button === 1 || (tool === 'pan' && event.button === 0 && !addingRoomBeacon && (!hitBeacon || !movingBeacons || readOnlyBeacon));
+          const pan = (pinEditing && event.button === 0) || spacePressed || event.button === 1 || (tool === 'pan' && event.button === 0 && !addingRoomBeacon && (!hitBeacon || !movingBeacons || readOnlyBeacon));
           if(pan){
             event.preventDefault();event.stopPropagation();
             event.currentTarget.setPointerCapture(event.pointerId);
             interaction.current={mode:'pan',clientX:event.clientX,clientY:event.clientY,view:{...viewRef.current},
-              tapBeacon: hitBeacon && (!movingBeacons || readOnlyBeacon) ? { id: hitBeacon.dataset.beaconId, roomId: hitBeacon.dataset.roomBeaconId } : null};
+              tapBeacon: hitBeacon && (pinEditing || !movingBeacons || readOnlyBeacon) ? { id: hitBeacon.dataset.beaconId, roomId: hitBeacon.dataset.roomBeaconId } : null};
           }
         }}
         onClickCapture={event=>{if(suppressPanClick.current){event.preventDefault();event.stopPropagation();suppressPanClick.current=false;}}}
@@ -1233,8 +1306,8 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
           }} />
         </g>}
 
-        <RoomSignalOverlay views={annotationObjectsView} adding={addingRoomBeacon} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={
-    beaconEditingDisabled ||
+        <RoomSignalOverlay views={annotationObjectsView} adding={false} result={roomSignal.result} grids={roomSignal.grids} project={project} selection={roomBeaconSelection} onEdit={onRoomBeaconEdit} onSelect={onRoomBeaconSelect} editingDisabled={
+    beaconEditingDisabled || pinEditing ||
     (!movingBeacons && !addingRoomBeacon)
 } />
         {!project.temporaryHtmlDemo && !annotatedBeaconsOnly && <WaypointCoverageOverlay project={project} />}
@@ -1274,7 +1347,7 @@ const top = overlayPoint(overlay, { x: overlay.width / 2, y: 0 }), angle = overl
       </svg>
 
       {/* <div className="canvas-hint">
-        {tool === "beaconInsert" ? "Click near a waypoint line to place a beacon · Escape to cancel" : tool === "beaconMove" ? "Choose a beacon, then click near its new waypoint position · Escape to cancel" : overlayEditing ? "Drag image to align · Corners: uniform scale · Round handle: rotate · Wheel: zoom · Space-drag: pan" : "Drag to pan · Wheel/pinch to zoom · Right-drag or Alt-scroll to rotate 360°"}
+        {tool === "beaconInsert" ? "Move the map under the pin, then confirm placement · Escape to cancel" : tool === "beaconMove" ? "Select a beacon, move the map under the pin, then confirm · Escape to cancel" : overlayEditing ? "Drag image to align · Corners: uniform scale · Round handle: rotate · Wheel: zoom · Space-drag: pan" : "Drag to pan · Wheel/pinch to zoom · Right-drag or Alt-scroll to rotate 360°"}
       </div> */}
 
 
