@@ -1,3 +1,4 @@
+import { SnackbarNotice } from "./Snackbar.jsx";
 import React, { useMemo, useState } from "react";
 import { NavigationGraph, generateGraphFromWalkablePaths, NODE_TYPES, EDGE_TYPES } from "../engines/navigationGraph.js";
 
@@ -69,6 +70,6 @@ export default function GraphPanel({ project, scale, update, setTool, selection,
     <small>POIs use the nearest node on their floor. Graph distance excludes the off-graph approach; verify the connection before deployment.</small>
     <h2>Graph validation</h2>
     {analysis.warnings.length ? <ul>{analysis.warnings.slice(0,15).map((w,i) => <li key={i}>{w.message}</li>)}</ul> : <p>No graph warnings.</p>}
-    {message && <p role="alert">{message}</p>}
+    {message && <SnackbarNotice>{message}</SnackbarNotice>}
   </section>;
 }

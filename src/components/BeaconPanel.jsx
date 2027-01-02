@@ -1,3 +1,4 @@
+import { SnackbarNotice } from "./Snackbar.jsx";
 import { beaconAnnotationExport } from "../models/beaconAnnotationExport.js";
 import { downloadFile } from "../models/deploymentExport.js";
 import { beaconLabel, nearbyBeacons, nearbyBeaconPois, annotatedBeaconPositions } from "../models/beaconRules.js";
@@ -47,7 +48,7 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
 
     <label>Maximum spacing (m)<input type="number" required min={min > 0 ? min : "0.000001"} step="any" value={maximum} onChange={e => setMaximum(e.target.value)} /></label>
 
-    {!validRange && <p role="alert">Enter a positive minimum and a maximum at least as large.</p>}
+    {!validRange && <SnackbarNotice>Enter a positive minimum and a maximum at least as large.</SnackbarNotice>}
 
     </form>
 
@@ -104,17 +105,17 @@ export default function BeaconPanel({ project, tool, update, setTool, selection,
 
     <label className="check-label"><input type="checkbox" checked={project.beaconLabelsVisible === true} onChange={e => update({ ...project, beaconLabelsVisible: e.target.checked })} />Show beacon IDs</label>
 
-    {exportError && <p role="alert">
+    {exportError && <SnackbarNotice>
 
       {exportError}
 
-    </p>}
+    </SnackbarNotice>}
 
-    {error && <p role="alert">
+    {error && <SnackbarNotice>
 
       {error}
 
-    </p>}
+    </SnackbarNotice>}
 
   </section>;
 }

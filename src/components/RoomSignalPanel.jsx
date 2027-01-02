@@ -1,3 +1,4 @@
+import { SnackbarNotice } from "./Snackbar.jsx";
 import React,{useEffect,useRef,useState} from 'react';
 import {IW40_TX_POWERS,configureRoomBeacon,signalAt,ROOM_PROPAGATION} from '../engines/roomSignal.js';
 export default function RoomSignalPanel({project,update,selection,setSelection,result}) {
@@ -28,6 +29,6 @@ export default function RoomSignalPanel({project,update,selection,setSelection,r
              {!!Object.keys(project.roomSignalOverrides||{}).length&&<button type="button" className="secondary" onClick={()=>{update({...project,roomSignalOverrides:{}});setError('');}}>Reset all classroom beacon edits</button>}
 
     </section>:<small>{project.roomSignalSettings?.enabled?'Select a beacon on the map to view its details.':'Generate a heatmap, then select a beacon.'}</small>}
-    {error&&<p role="alert">{error}</p>}
+    {error&&<SnackbarNotice>{error}</SnackbarNotice>}
   </section>;
 }

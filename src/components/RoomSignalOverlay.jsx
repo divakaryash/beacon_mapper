@@ -1,3 +1,4 @@
+import { SnackbarNotice } from "./Snackbar.jsx";
 import ProgressiveMapLayer from './ProgressiveMapLayer.jsx';
 import {clientToWorld} from '../engines/coordinates.js';
 import React,{memo,useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -48,7 +49,7 @@ export default function RoomSignalOverlay({views,renderAll=false,adding=false,pr
   const position=(room,b)=>preview?.roomId===room.id && preview.id===b.id?preview:b;
   return <g pointerEvents="none" aria-label="Classroom heatmap beacons">
     {adding&&!editingDisabled&&rooms.map(room=><path key={`add-${room.id}`} d={[room.polygon,...room.polygon.holes].map(ring=>`M ${ring.map(p=>`${p.x/scale},${p.y/scale}`).join(' L ')} Z`).join(' ')} fill="transparent" fillRule="evenodd" pointerEvents="all" style={{cursor:'crosshair'}} onPointerDown={e=>{if(e.button!==0)return;e.stopPropagation();onEdit?.(room,null,{add:true,position:point(e)});}}/>)}
-    {grid?.error&&<text x="12" y="24" fill="#b91c1c" role="alert">{grid.error}</text>}
+    {grid?.error&&<SnackbarNotice>{grid.error}</SnackbarNotice>}
     <ProgressiveMapLayer items={markers} getBounds={markerBounds} views={views || fallbackViews} selected={selectedMarker} renderAll={renderAll} renderItem={({ r, b, i }) => {const p=position(r,b),selected=isSelected(r,b,i);/* const outside=selected?roomOutsideSignal({...b,x:p.x,y:p.y},r,result.settings):null; */return <g key={b.id} data-room-beacon-id={b.id} pointerEvents="all" tabIndex="0" role="button" style={{cursor:selected?'grab':'pointer',touchAction:'none'}} aria-label={`Edit or move ${r.name} beacon ${b.name||i+1}, ${b.manual?'manual':'automatic'} TX power ${b.txPower??result.settings.txPower} dBm`}
       onPointerDown={e=>beginDrag(e,r,b,i)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={()=>{drag.current=null;setPreview(null);}} onLostPointerCapture={()=>{drag.current=null;setPreview(null);}}
       onClick={e=>{e.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}onSelect?.({roomId:r.id,id:b.id,index:i});}}

@@ -55,7 +55,6 @@ export default function MapFloatingControls({ floors, floor, onFloorChange, busy
         </button>
     </div>
 )}
-                {(placing || moving) && <span className="map-edit-hint" role="status">{moving ? 'Select a beacon · Move the map under the pin · Confirm below' : 'Move the map under the pin · Confirm below'}</span>}
             </div>
             <button className="map-fab map-view-fab" type="button" disabled={!planAvailable} aria-label={showingPlan ? 'Show annotated map' : 'Show floor plan'}
                 title={planAvailable ? 'Switch between floor plan and annotations' : 'A calibrated floor plan is not available'} aria-pressed={showingPlan} onClick={onTogglePlan}>

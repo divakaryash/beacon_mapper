@@ -1,3 +1,4 @@
+import { SnackbarNotice } from "./Snackbar.jsx";
 import React,{useState} from "react";
 import {analyzeCoverage} from "../engines/coverage.js";
 import {geometryForProject} from "../models/deployments.js";
@@ -25,6 +26,6 @@ export default function CoveragePanel({project,update,planner}) {
     <details><summary>Dead zones and gap analysis</summary>{result.deadZones.slice(0,30).map((d,i)=><p key={i}>{d.floorId}: {d.area.toFixed(2)} m² near ({d.bounds.x.toFixed(1)}, {d.bounds.y.toFixed(1)}) m</p>)}{result.gaps.slice(0,30).map((g,i)=><p key={i}>{g.floorId} · {g.edgeId}: {g.start.toFixed(2)}–{g.end.toFixed(2)} m ({g.length.toFixed(2)} m gap)</p>)}<small>Up to 30 entries per list; download the report for every entry.</small></details>
     <ul>{result.warnings.slice(0,30).map((w,i)=><li key={i}>{w.message}</li>)}</ul></>}
     <button className="secondary" onClick={downloadReport}>{result?"Download quality report":"Download analysis diagnostics"}</button>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<SnackbarNotice>{error}</SnackbarNotice>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { SnackbarNotice } from "./Snackbar.jsx";
 import {floorLabel} from '../models/apiFloorPlans.js';
 import React from 'react';
 import {IWAY_ENVIRONMENTS} from '../models/iwayApi.js';
@@ -25,8 +26,8 @@ export default function ApiAnnotationImport({disabled,source,floors,floor,floorC
     </select></label> */}
     {!client&&<button type="button" disabled={disabled||busy||!apiKeyAvailable||!building} onClick={()=>source.load(building)}>Load annotations</button>}
     {client&&busy&&<p role="status">Loading building…</p>}
-    {error&&<p role="alert">{error}</p>}
+    {error&&<SnackbarNotice>{error}</SnackbarNotice>}
     {client&&error&&<button type="button" disabled={disabled||busy||!apiKeyAvailable} onClick={()=>source.load()}>Retry</button>}
-    {!client&&!apiKeyAvailable&&<p role="alert">API key missing for {IWAY_ENVIRONMENTS[environment].label}. Configure this environment and restart the app.</p>}
+    {!client&&!apiKeyAvailable&&<SnackbarNotice>API key missing for {IWAY_ENVIRONMENTS[environment].label}. Configure this environment and restart the app.</SnackbarNotice>}
   </section>;
 }

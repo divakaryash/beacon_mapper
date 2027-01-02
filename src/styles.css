@@ -796,3 +796,24 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
 .beacon-pin-actions p { margin: 0 0 10px; font-size: 13px; color: #15324c; }
 .beacon-pin-actions button { min-height: 44px; width: 100%; background: #087e9e; color: white; border-radius: 24px; }
 .beacon-pin-actions .beacon-pin-cancel { margin-top: 6px; background: transparent; color: #15324c; }
+
+/* Feedback stays out of the map and editing controls. */
+.snackbar-stack { position: fixed; z-index: 10000; top: max(20px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: grid; gap: 10px; width: min(480px, calc(100vw - 32px)); pointer-events: none; }
+.snackbar { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border: 1px solid #35465b; border-radius: 14px; background: #172b40; color: #fff; box-shadow: 0 8px 28px rgb(15 23 42 / 24%); pointer-events: auto; animation: snackbar-enter .18s ease-out; }
+.snackbar-icon { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 50%; background: #d7eafa; color: #15324c; font-weight: 700; }
+.snackbar-error .snackbar-icon { background: #ffe1d9; color: #a5301b; }
+.snackbar-success .snackbar-icon { background: #d7f6e5; color: #126840; }
+.snackbar-message { flex: 1; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.snackbar button { display: grid; place-items: center; flex: 0 0 40px; height: 40px; padding: 0; background: transparent; color: #fff; border: 0; border-radius: 50%; font-size: 24px; }
+.snackbar button:hover { background: #ffffff20; }
+.snackbar button:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+.beacon-pin-actions { width: min(360px, calc(100% - 140px)); padding: 18px; border: 1px solid #dce6ec; text-align: left; }
+.beacon-pin-step { display: block; color: #087e9e; font-size: 10px; letter-spacing: .08em; font-weight: 700; margin-bottom: 6px; }
+.beacon-pin-actions h3 { font-size: 17px; color: #15324c; margin: 0 0 8px; line-height: 1.3; }
+.beacon-pin-actions p { line-height: 1.5; margin-bottom: 14px; color: #526579; }
+.beacon-pin-actions button { font-weight: 600; }
+.beacon-pin-actions button:disabled { opacity: .55; cursor: wait; }
+.beacon-pin-actions .beacon-pin-cancel { min-height: 36px; font-weight: 500; }
+@keyframes snackbar-enter { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) { .beacon-pin-actions { left: 16px; transform: none; bottom: max(16px, env(safe-area-inset-bottom)); width: calc(100% - 100px); padding: 14px; } .beacon-pin-actions h3 { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .snackbar { animation: none; } }

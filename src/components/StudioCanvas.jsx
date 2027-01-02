@@ -1,3 +1,4 @@
+import { SnackbarNotice, useSnackbar } from "./Snackbar.jsx";
 import {createPortal} from 'react-dom';
 import MapFloatingControls from './MapFloatingControls.jsx';
 import ProgressiveMapLayer from './ProgressiveMapLayer.jsx';
@@ -154,7 +155,8 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
     return ()=>media.removeEventListener('change',change);
   },[]);
   const touchPointers = useRef(new Map());
-  const [mapError, setMapError] = useState("");
+  const notify = useSnackbar();
+  const setMapError = message => { if (message) notify(message, 'error'); };
   const [displayLoading, setDisplayLoading] = useState('');
   const [heatmapRendering, setHeatmapRendering] = useState(false);
   const displayTask = useRef(null);
@@ -1059,7 +1061,7 @@ const popupHeight = popupLines.length * 16 + 12;
           {showHtmlDemo && <small>Temporary preview · model placement retained · waypoint-only · LOS exception enabled{htmlDemo.inferredPriorities ? ' · POI priorities inferred where absent' : ''}</small>}
         </>} */}
 
-        {displayedCoverage.error && <small role="alert">Coverage unavailable: {displayedCoverage.error}</small>}
+        {displayedCoverage.error && <SnackbarNotice>Coverage unavailable: {displayedCoverage.error}</SnackbarNotice>}
 
         {!["model", "data", "both"].includes(beaconView) && comparison && !comparison.error && <small role="status">{comparison.actual} annotated · {comparison.planned} active model · {comparison.missingBeacons.length} missing matches · {comparison.extraBeacons.length} extra</small>}
 
@@ -1086,7 +1088,9 @@ const popupHeight = popupLines.length * 16 + 12;
           <span />
         </div>
         <div className="beacon-pin-actions">
-          <p role="status">{movingBeacons ? (beaconSelection || roomBeaconSelection ? 'Move the map to position the beacon under the pin' : 'Tap a beacon, or align the pin over one and select it') : 'Move the map to position the pin'}</p>
+          <span className="beacon-pin-step">{movingBeacons ? (beaconSelection || roomBeaconSelection ? 'STEP 2 OF 2 · POSITION' : 'STEP 1 OF 2 · SELECT') : 'CHOOSE A LOCATION'}</span>
+          <h3>{movingBeacons ? (beaconSelection || roomBeaconSelection ? 'Choose the new position' : 'Which beacon would you like to move?') : addingRoomBeacon ? 'Place a room beacon' : 'Place a navigation beacon'}</h3>
+          <p role="status">{movingBeacons ? (beaconSelection || roomBeaconSelection ? 'Drag the map beneath the pin, then confirm the new location.' : 'Tap a generated beacon on the map, or position the pin over it.') : 'Drag the map beneath the pin. The tip marks your chosen location.'}</p>
           <button type="button" disabled={beaconEditingDisabled || computationBusy || floorLoading} onClick={confirmPinLocation}>
             {movingBeacons ? (beaconSelection || roomBeaconSelection ? 'Move beacon here' : 'Select beacon under pin') : 'Place beacon here'}
           </button>
@@ -1130,16 +1134,14 @@ const popupHeight = popupLines.length * 16 + 12;
       {phoneLayout && mobileGenerationTarget && !project.temporaryHtmlDemo && createPortal(<CoverageSummary project={project} busy={beaconEditingDisabled||computationBusy} onGenerateHeatmap={()=>{if(onGenerateHeatmap()!==false)onMobileToolsClose?.();}}/>,mobileGenerationTarget)}
       <div className="phone-map-hint">Drag to pan <span>·</span> Pinch to zoom</div>
 
-      {sourceWaypoints.error && <p className="map-status" role="alert">{sourceWaypoints.error}</p>}
-      {comparison?.error && <p className="map-status" role="alert">
+      {sourceWaypoints.error && <SnackbarNotice>{sourceWaypoints.error}</SnackbarNotice>}
+      {comparison?.error && <SnackbarNotice>
         {comparison.error}
-      </p>}
+      </SnackbarNotice>}
 
-      {/* {imageFailed&&<p className="map-status" role="alert">Floor-plan image could not be loaded. Showing the annotation map.</p>} */}
+      {/* {imageFailed&&<SnackbarNotice>Floor-plan image could not be loaded. Showing the annotation map.</SnackbarNotice>} */}
       {imageReady&&!apiImage&&<p className="map-status" role="status">Floor-plan calibration does not match this image. Review the floor configuration to enable blending.</p>}
-      {mapError && <p className="map-status" role="alert">
-        {mapError}
-      </p>}
+
 
       {/* <button className="fit-button" type="button" onClick={fit}>Fit to screen</button> */}
 
