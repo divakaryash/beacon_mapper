@@ -156,7 +156,7 @@ export default function StudioCanvas({ beaconMoveEnabled=false, onBeaconMoveEnab
   },[]);
   const touchPointers = useRef(new Map());
   const notify = useSnackbar();
-  const setMapError = message => { if (message) notify(message, 'error'); };
+  const setMapError = useCallback(message => { if (message) notify(message, 'error'); }, [notify]);
   const [displayLoading, setDisplayLoading] = useState('');
   const [heatmapRendering, setHeatmapRendering] = useState(false);
   const displayTask = useRef(null);
@@ -1097,7 +1097,8 @@ const popupHeight = popupLines.length * 16 + 12;
           <button type="button" className="beacon-pin-cancel" onClick={() => { setAddingRoomBeacon(false); setBeaconMoveEnabled(false); onToolChange?.('pan'); }}>Cancel</button>
         </div>
       </>}
-      {(floorLoading||displayLoading||heatmapRendering||computationBusy||exporting)&&<ComputationLoader label={floorLoading ? 'Loading floor…' : displayLoading || (heatmapRendering ? 'Loading heatmap…' : undefined)}/>}
+      {(floorLoading||displayLoading||computationBusy||exporting)&&<ComputationLoader label={floorLoading ? 'Loading floor…' : displayLoading || (exporting ? 'Preparing export…' : undefined)}/>}
+      {heatmapRendering && !floorLoading && !computationBusy && !displayLoading && !exporting && <div className="map-render-status" role="status"><span aria-hidden="true" />Updating heatmap preview…</div>}
       {project.floorAnalysis && <div className="polygon-legend" aria-label="Map colour legend">
         <span><i className="legend-room" />Rooms / shops</span>
         <span>Corridors: navigation paths</span>

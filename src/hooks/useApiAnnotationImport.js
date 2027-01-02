@@ -1,6 +1,7 @@
+import {cachedIwayRequest as iwayRequest,cachedIwayFloorConfigs as iwayFloorConfigs} from '../models/cachedIwayApi.js';
 import {normalizeFloorConfigs} from '../models/apiFloorPlans.js';
 import {useEffect,useRef,useState} from 'react';
-import {IWAY_ENVIRONMENTS,iwayRequest,iwayFloorConfigs} from '../models/iwayApi.js';
+import {IWAY_ENVIRONMENTS} from '../models/iwayApi.js';
 import {venueBuildings} from '../models/clientRoute.js';
 const API_KEYS={dev:import.meta.env.VITE_IWAY_DEV_API_KEY||'',maps:import.meta.env.VITE_IWAY_MAPS_API_KEY||''};
 export function useApiAnnotationImport({scope,onLoad}){
@@ -27,7 +28,7 @@ export function useApiAnnotationImport({scope,onLoad}){
     setBusy(true);setError('');
     try{
       if(id!==undefined){const row=buildings.find(b=>b._id===id);if(!row)throw new Error('Select a building first.');await loadBuilding(row,controller);return;}
-      const payload=await iwayRequest(environment,apiKey,undefined,controller.signal);
+      const payload=await iwayRequest(environment,apiKey,undefined,controller.signal,!scope);
       if(controller.signal.aborted)return;
       if(id===undefined){
         const available=scope?venueBuildings(payload,scope.venueName):payload;

@@ -816,3 +816,6 @@ input[readonly] { color: #778493; background: #edf1f4; font-size: 0.65rem; }
 @keyframes snackbar-enter { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 600px) { .beacon-pin-actions { left: 16px; transform: none; bottom: max(16px, env(safe-area-inset-bottom)); width: calc(100% - 100px); padding: 14px; } .beacon-pin-actions h3 { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .snackbar { animation: none; } }
+
+.map-render-status { position: absolute; left: 16px; top: 180px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 20px; color: #37556a; background: #ffffffeb; box-shadow: 0 2px 8px #15324c15; font-size: 12px; pointer-events: none; }
+.map-render-status > span { width: 7px; height: 7px; border-radius: 50%; background: #087e9e; }

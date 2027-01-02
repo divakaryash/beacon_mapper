@@ -194,7 +194,7 @@ export default function App() {
         floorProjects.current.set(project.annotationFloor,project);
         let next = floorProjects.current.get(floor);
         if (next) {
-          ({ setup } = await annotationJob({ payload: annotationData, floor, inspectOnly: true }));
+          setup = annotationSetup(annotationData, floor);
         } else {
           const result = await annotationJob({ payload: annotationData, routePayload: waypointData, floor,
             imported: { apiMapContext: project.apiMapContext }, defaults: { layers: defaultLayers(), gridSize: 20, snapToGrid: false } });

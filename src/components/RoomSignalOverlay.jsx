@@ -1,3 +1,4 @@
+const rasterCache = new WeakMap();
 import { SnackbarNotice } from "./Snackbar.jsx";
 import ProgressiveMapLayer from './ProgressiveMapLayer.jsx';
 import {clientToWorld} from '../engines/coordinates.js';
@@ -69,6 +70,8 @@ export default function RoomSignalOverlay({views,renderAll=false,adding=false,pr
 }
 
 export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, result, grids, annotationOpacity = 1, onError, onLoadingChange }) {
+    const callbacks = useRef({onError,onLoadingChange});
+    callbacks.current = {onError,onLoadingChange};
     const floor = project.coverageSettings?.floorId || project.graph.nodes[0]?.floorId || 'floor-1';
     const grid = grids?.[floor];
     const tiles = useMemo(() => heatmapRasterTiles(grid?.cells || []), [grid]);
@@ -77,8 +80,14 @@ export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, resu
         .map(room => ({ polygon: room.polygon, bounds: boundsOf({ points: room.polygon }) })), [result, floor]);
 
     useEffect(() => {
+        const cached = grid && rasterCache.get(grid);
+        if (cached && cached.polygons.length === masks.length && cached.polygons.every((polygon, i) => polygon === masks[i].polygon)) {
+            setRaster({grid, images:cached.images});
+            callbacks.current.onLoadingChange?.(false);
+            return;
+        }
         let active = true;
-        onLoadingChange?.(tiles.length > 0);
+        callbacks.current.onLoadingChange?.(tiles.length > 0);
         let pendingImage;
         let pendingUrl;
 
@@ -113,23 +122,23 @@ export const RoomSignalHeatmap = memo(function RoomSignalHeatmap({ project, resu
                     pendingImage = null;
                 }
             }
-            if (active) setRaster({ grid, images });
+            if (active) { if (grid) rasterCache.set(grid, {images, polygons:masks.map(mask=>mask.polygon)}); setRaster({ grid, images }); }
         }
 
         // Do not mount thousands of SVG cells or clip paths while preparing the image tiles.
         rasterize()
-            .catch(() => { if (active) onError?.('Heatmap preview could not be rendered. The calculated results are still available for export.'); })
-            .finally(() => { if (active) onLoadingChange?.(false); });
+            .catch(() => { if (active) callbacks.current.onError?.('Heatmap preview could not be rendered. The calculated results are still available for export.'); })
+            .finally(() => { if (active) callbacks.current.onLoadingChange?.(false); });
         return () => {
             active = false;
-            onLoadingChange?.(false);
+            callbacks.current.onLoadingChange?.(false);
             if (pendingImage) {
                 pendingImage.onload = pendingImage.onerror = null;
                 pendingImage.src = '';
             }
             if (pendingUrl) URL.revokeObjectURL(pendingUrl);
         };
-    }, [grid, tiles, masks, onError, onLoadingChange]);
+    }, [grid, tiles, masks]);
 
     if (!result?.rooms || project.temporaryHtmlDemo) return null;
     const scale = Number(project.widthMeters) / Number(project.drawingWidthPixels);
