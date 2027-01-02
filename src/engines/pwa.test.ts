@@ -84,3 +84,22 @@ test('browser tabs use the browser default while installed PWA and Apple icons r
     assert.doesNotMatch(html, /rel="(?:shortcut )?icon"/);
     assert.match(html, /rel="apple-touch-icon"[^>]+apple-touch-icon-atom\.png/);
 });
+
+
+test('Vite serves manifest and Apple icon at one base path on nested development routes', async () => {
+    const { createServer: createHttpServer } = await import('node:http');
+    const { createServer } = await import('vite');
+    // Supply an unbound HMR server: transforming HTML needs no listening socket.
+    const transport = createHttpServer();
+    const server = await createServer({configFile:false, base:'/beacon-mapper/', appType:'custom',
+        server:{middlewareMode:true, hmr:{server:transport}}});
+    try {
+        const source=await readFile(new URL('../../index.html',import.meta.url),'utf8');
+        for(const route of ['/beacon-mapper/all','/beacon-mapper/dev/Test%20Venue']) {
+            const html=await server.transformIndexHtml(route,source);
+            assert.match(html,/href="\/beacon-mapper\/manifest\.webmanifest"/);
+            assert.match(html,/href="\/beacon-mapper\/icons\/apple-touch-icon-atom\.png"/);
+            assert.doesNotMatch(html,/beacon-mapper\/beacon-mapper/);
+        }
+    } finally { await server.close(); }
+});
